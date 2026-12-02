@@ -20,6 +20,7 @@ Peek 是一个 macOS 菜单栏应用，用 Swift / SwiftUI（`MenuBarExtra`）�
 - 测试通过：`tools/req-finish.sh PEEK-12`，合进 `develop` 并清理。纯文档、脚本类改动可加 `--force`。
 - 脚本遇到冲突就停，解决并提交后重跑。脚本不推送，也不改工作项状态。`develop` 合 `master` 由人决定。
 - 提交信息以需求号开头，如 `PEEK-12 feat: 说明`。
+- 测试构建一律用 `tools/dev-install.sh [worktree 目录] [--open]`：用 `Peek Self-Signed` 签名编译 Debug，装到固定位置 `~/Applications/Peek Dev.app`，交给人测的就是这一份。不要让人从 DerivedData 或别的目录运行，也不要留多份副本，否则屏幕录制、完全磁盘访问等授权每次都要重给。签名靠不进版本库的 `Config/Signing.local.xcconfig`，脚本没找到会自动建。
 - 不同 worktree 共用同一份用户数据：改数据格式要兼容旧数据。会真正删除文件的功能，测试前先只看预览，或在临时目录里造测试数据。
 - 不要用 `pkill`、`kill` 按进程名关进程，以免误关别的目录的 Peek 或 Xcode。
 - 只修改当前任务需要的文件。开发需求时可以提交到需求分支；推送和其他提交要任务明确要求。
