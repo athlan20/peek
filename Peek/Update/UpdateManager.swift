@@ -65,6 +65,10 @@ final class UpdateManager {
     private nonisolated static let checkInterval: TimeInterval = 24 * 60 * 60
     /// 静默检查失败后的重试间隔：比成功后的 24 小时短，但避免每次打开面板都重复请求。
     private nonisolated static let failedRetryInterval: TimeInterval = 60 * 60
+    /// 一键更新前存下目标版本的说明（JSON：version / notes / page），重启后给“已更新”提示用。
+    static let pendingNotesKey = "peek.update.pendingNotes"
+    /// 用户已经看过（或关掉）“已更新”提示的版本。
+    static let lastSeenVersionKey = "peek.update.lastSeenVersion"
     nonisolated static let latestReleasePageURL = URL(string: "https://github.com/\(repoSlug)/releases/latest")!
 
     private(set) var state: UpdateState = .idle
@@ -95,6 +99,9 @@ final class UpdateManager {
         }
     }
 
+    /// 刚升级到当前版本、用户还没关掉的“已更新”提示。nil 表示不提示。
+    private(set) var whatsNew: WhatsNew?
+
     private var activeTask: Task<Void, Never>?
 
     private init() {
@@ -102,6 +109,94 @@ final class UpdateManager {
             self.autoCheckEnabled = true
         } else {
             self.autoCheckEnabled = UserDefaults.standard.bool(forKey: Self.autoCheckKey)
+        }
+        prepareWhatsNew()
+    }
+
+    // MARK: - 已更新提示
+
+    struct WhatsNew: Equatable, Sendable {
+        let version: String
+        /// 原始说明（Markdown）。空表示还没拿到或这版没写，界面只给“查看更新内容”链接。
+        var notes: String
+        let releasePageURL: URL
+    }
+
+    private struct PendingNotes: Codable {
+        let version: String
+        let notes: String
+        let page: String
+    }
+
+    enum LaunchKind: Equatable {
+        /// 全新安装：只记下版本，不提示。
+        case freshInstall
+        /// 版本比上次看过的高：提示。
+        case upgraded
+        /// 同一版本或降级（开发版）：不提示。
+        case same
+    }
+
+    /// 判断这次启动是不是刚升级。老版本没有记录“看过的版本”，用是否检查过更新区分老用户和全新安装。
+    nonisolated static func launchKind(current: String, lastSeen: String?, hasUsedBefore: Bool) -> LaunchKind {
+        guard let lastSeen else { return hasUsedBefore ? .upgraded : .freshInstall }
+        guard let now = SemVer(current), let seen = SemVer(lastSeen) else { return .same }
+        return now > seen ? .upgraded : .same
+    }
+
+    private func prepareWhatsNew() {
+        let defaults = UserDefaults.standard
+        let current = currentVersion
+        let kind = Self.launchKind(
+            current: current,
+            lastSeen: defaults.string(forKey: Self.lastSeenVersionKey),
+            hasUsedBefore: defaults.object(forKey: Self.lastCheckKey) != nil
+                || defaults.object(forKey: Self.lastFailedCheckKey) != nil)
+        switch kind {
+        case .freshInstall:
+            defaults.set(current, forKey: Self.lastSeenVersionKey)
+        case .same:
+            break
+        case .upgraded:
+            let page = URL(string: "https://github.com/\(Self.repoSlug)/releases/tag/v\(current)")
+                ?? Self.latestReleasePageURL
+            var notes = ""
+            if let data = defaults.data(forKey: Self.pendingNotesKey),
+               let pending = try? JSONDecoder().decode(PendingNotes.self, from: data),
+               pending.version == current
+            {
+                notes = pending.notes
+            }
+            whatsNew = WhatsNew(version: current, notes: notes, releasePageURL: page)
+            // 从老版本升上来时没有存下的说明，去 GitHub 取这一版的。
+            if notes.isEmpty { fetchWhatsNewNotes(version: current) }
+        }
+    }
+
+    private func fetchWhatsNewNotes(version: String) {
+        Task { [weak self] in
+            guard let notes = await Self.fetchReleaseNotes(tag: "v\(version)", currentVersion: version),
+                  !notes.isEmpty
+            else { return }
+            guard let self, var whatsNew = self.whatsNew, whatsNew.version == version else { return }
+            whatsNew.notes = notes
+            self.whatsNew = whatsNew
+        }
+    }
+
+    /// 关掉“已更新”提示：记下当前版本，以后不再出现。
+    func dismissWhatsNew() {
+        whatsNew = nil
+        let defaults = UserDefaults.standard
+        defaults.set(currentVersion, forKey: Self.lastSeenVersionKey)
+        defaults.removeObject(forKey: Self.pendingNotesKey)
+    }
+
+    private func savePendingNotes(for release: UpdateRelease) {
+        let pending = PendingNotes(
+            version: release.version, notes: release.notes, page: release.releasePageURL.absoluteString)
+        if let data = try? JSONEncoder().encode(pending) {
+            UserDefaults.standard.set(data, forKey: Self.pendingNotesKey)
         }
     }
 
@@ -210,6 +305,7 @@ final class UpdateManager {
                 )
 
                 self.state = .relaunching
+                self.savePendingNotes(for: release)
                 try Self.scheduleAtomicReplaceAndRelaunch(
                     currentApp: currentAppURL,
                     stagedApp: stagedApp,
@@ -461,6 +557,22 @@ final class UpdateManager {
             }
             return fallback
         }
+    }
+
+    /// 取指定 tag 的 Release 说明（“已更新”提示用）。失败返回 nil，不影响别的功能。
+    private nonisolated static func fetchReleaseNotes(tag: String, currentVersion: String) async -> String? {
+        let encodedTag = tag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? tag
+        guard let url = URL(string: "https://api.github.com/repos/\(repoSlug)/releases/tags/\(encodedTag)") else {
+            return nil
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("Peek/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let payload = try? JSONDecoder().decode(GitHubReleasePayload.self, from: data)
+        else { return nil }
+        return (payload.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// 兜底检查：通过 `https://github.com/<repo>/releases/latest` 的重定向地址获取最新 tag，
