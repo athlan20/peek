@@ -114,6 +114,19 @@ struct PanelView: View {
                 monitor.refreshNow()
             }
 
+            PanelToolbarIconButton(
+                systemName: "camera.viewfinder",
+                label: Text("Screenshot"),
+                isOn: modules.isEnabled(ScreenshotModule.moduleID)
+            ) {
+                let id = ScreenshotModule.moduleID
+                modules.setEnabled(id, !modules.isEnabled(id))
+            }
+            .help(
+                modules.isEnabled(ScreenshotModule.moduleID)
+                    ? Text("Screenshot is on (\(SettingsStore().screenshotHotKey.displayString)). Click to turn off.")
+                    : Text("Screenshot is off. Click to turn on."))
+
             Spacer()
 
             if let release = updater.availableRelease {
@@ -138,19 +151,6 @@ struct PanelView: View {
                 .buttonStyle(.plain)
                 .help(Text("Update available: v\(release.version)"))
             }
-
-            PanelToolbarIconButton(
-                systemName: "camera.viewfinder",
-                label: Text("Screenshot"),
-                isOn: modules.isEnabled(ScreenshotModule.moduleID)
-            ) {
-                let id = ScreenshotModule.moduleID
-                modules.setEnabled(id, !modules.isEnabled(id))
-            }
-            .help(
-                modules.isEnabled(ScreenshotModule.moduleID)
-                    ? Text("Screenshot is on (\(SettingsStore().screenshotHotKey.displayString)). Click to turn off.")
-                    : Text("Screenshot is off. Click to turn on."))
 
             PanelToolbarIconButton(
                 systemName: "cup.and.saucer",
