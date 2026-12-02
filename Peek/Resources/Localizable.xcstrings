@@ -4801,6 +4801,38 @@
         }
       }
     },
+    "Screenshot is off. Click to turn on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot is off. Click to turn on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图已关闭，点击开启"
+          }
+        }
+      }
+    },
+    "Screenshot is on (%@). Click to turn off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot is on (%@). Click to turn off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图已开启（%@），点击关闭"
+          }
+        }
+      }
+    },
     "Search": {
       "localizations": {
         "en": {

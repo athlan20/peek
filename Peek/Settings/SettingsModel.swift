@@ -22,7 +22,8 @@ final class SettingsModel {
     private(set) var launchAtLoginFailed = false
 
     /// 功能模块：截图。
-    private(set) var screenshotEnabled: Bool
+    /// 读 `FeatureModules`，面板底栏切换后这里也会更新。
+    var screenshotEnabled: Bool { FeatureModules.shared.isEnabled(ScreenshotModule.moduleID) }
     private(set) var screenshotHotKey: KeyCombo
     private(set) var screenshotSaveDirectoryPath: String?
     /// 上一次改快捷键因被占用失败了，设置里显示一行说明。
@@ -30,7 +31,6 @@ final class SettingsModel {
 
     init(store: SettingsStore = SettingsStore()) {
         self.store = store
-        self.screenshotEnabled = store.isModuleEnabled(ScreenshotModule.moduleID)
         self.screenshotHotKey = store.screenshotHotKey
         self.screenshotSaveDirectoryPath = store.screenshotSaveDirectoryPath
         self.whitelist = store.whitelist
@@ -110,7 +110,6 @@ final class SettingsModel {
 
     func setScreenshotEnabled(_ enabled: Bool) {
         FeatureModules.shared.setEnabled(ScreenshotModule.moduleID, enabled)
-        screenshotEnabled = store.isModuleEnabled(ScreenshotModule.moduleID)
         screenshotHotKeyConflict = enabled && !ScreenshotModule.shared.hotKeyRegistered
     }
 
