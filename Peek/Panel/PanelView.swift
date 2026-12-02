@@ -9,6 +9,8 @@ struct PanelView: View {
     var monitor: SystemMonitor = .shared
     /// 在线更新状态（默认每 24 小时静默检查一次 GitHub Releases）。
     var updater: UpdateManager = .shared
+    /// 功能模块开关（底栏的截图图标）。
+    var modules: FeatureModules = .shared
 
     @State private var refreshRotation: Double = 0
 
@@ -138,6 +140,19 @@ struct PanelView: View {
             }
 
             PanelToolbarIconButton(
+                systemName: "camera.viewfinder",
+                label: Text("Screenshot"),
+                isOn: modules.isEnabled(ScreenshotModule.moduleID)
+            ) {
+                let id = ScreenshotModule.moduleID
+                modules.setEnabled(id, !modules.isEnabled(id))
+            }
+            .help(
+                modules.isEnabled(ScreenshotModule.moduleID)
+                    ? Text("Screenshot is on (\(SettingsStore().screenshotHotKey.displayString)). Click to turn off.")
+                    : Text("Screenshot is off. Click to turn on."))
+
+            PanelToolbarIconButton(
                 systemName: "cup.and.saucer",
                 label: Text("Buy the author a coffee ☕")
             ) {
@@ -202,16 +217,23 @@ private struct PanelToolbarIconButton: View {
     let systemName: String
     let label: Text
     var rotationDegrees: Double = 0
+    /// 开关类按钮：开启时图标用强调色点亮。普通按钮传 nil。
+    var isOn: Bool? = nil
     let action: () -> Void
 
     @State private var isHovered = false
+
+    private var foreground: Color {
+        if isOn == true { return PanelPalette.networkAccent }
+        return isHovered ? PanelPalette.textPrimary : PanelPalette.textSecondary
+    }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 13.5, weight: .regular))
                 .rotationEffect(.degrees(rotationDegrees))
-                .foregroundStyle(isHovered ? PanelPalette.textPrimary : PanelPalette.textSecondary)
+                .foregroundStyle(foreground)
                 .frame(width: 26, height: 26)
                 .background {
                     if isHovered {
@@ -222,6 +244,7 @@ private struct PanelToolbarIconButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn == true ? .isSelected : [])
         .onHover { isHovered = $0 }
     }
 }
