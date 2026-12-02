@@ -17,6 +17,7 @@ struct PeekApp: App {
                 .environment(\.locale, languageManager.locale)
                 .task {
                     appearanceManager.applyToApplication()
+                    FeatureModules.shared.applyAtLaunch()
                     StatusItemMenu.shared.install { destination in
                         NSApp.activate(ignoringOtherApps: true)
                         openWindow(value: destination)

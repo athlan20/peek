@@ -1,0 +1,164 @@
+import Observation
+import SwiftUI
+
+/// 标注工具。
+enum AnnotationTool: String, CaseIterable, Identifiable {
+    case rectangle, arrow, text, mosaic, number, pen
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .rectangle: "rectangle"
+        case .arrow: "arrow.up.right"
+        case .text: "textformat"
+        case .mosaic: "squareshape.split.3x3"
+        case .number: "1.circle"
+        case .pen: "pencil.tip"
+        }
+    }
+
+    var help: LocalizedStringKey {
+        switch self {
+        case .rectangle: "Rectangle"
+        case .arrow: "Arrow"
+        case .text: "Text"
+        case .mosaic: "Mosaic"
+        case .number: "Number"
+        case .pen: "Pen"
+        }
+    }
+}
+
+/// 工具栏观察的编辑状态。真正的数据在 `ScreenshotSession`，这里只是同步给界面看的一份。
+@MainActor
+@Observable
+final class ScreenshotEditorState {
+    var tool: AnnotationTool?
+    var style = AnnotationStyle()
+    var canUndo = false
+    var canRedo = false
+}
+
+/// 工具栏回调。
+struct ScreenshotToolbarActions {
+    var selectTool: (AnnotationTool?) -> Void
+    var setColor: (AnnotationColor) -> Void
+    var setLevel: (Int) -> Void
+    var undo: () -> Void
+    var redo: () -> Void
+    var cancel: () -> Void
+    var save: () -> Void
+    var copy: () -> Void
+}
+
+/// 选区旁的工具栏：一行，细边框胶囊，当前项用皮肤强调色。
+struct ScreenshotToolbarView: View {
+    static let size = CGSize(width: 560, height: 36)
+
+    var state: ScreenshotEditorState
+    var actions: ScreenshotToolbarActions
+
+    private var accent: Color { PanelPalette.networkAccent }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(AnnotationTool.allCases) { tool in
+                iconButton(tool.symbol, help: tool.help, active: state.tool == tool) {
+                    actions.selectTool(state.tool == tool ? nil : tool)
+                }
+            }
+            separator
+            ForEach(AnnotationColor.allCases) { color in
+                colorDot(color)
+            }
+            separator
+            ForEach(0..<3, id: \.self) { level in
+                levelButton(level)
+            }
+            separator
+            iconButton("arrow.uturn.backward", help: "Undo (⌘Z)", enabled: state.canUndo, action: actions.undo)
+            iconButton("arrow.uturn.forward", help: "Redo (⇧⌘Z)", enabled: state.canRedo, action: actions.redo)
+            separator
+            iconButton("xmark", help: "Cancel (Esc)", action: actions.cancel)
+            iconButton("square.and.arrow.down", help: "Save (⌘S)", action: actions.save)
+            iconButton("checkmark", help: "Copy and finish (↩)", tint: accent, action: actions.copy)
+        }
+        .padding(.horizontal, 8)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PanelPalette.overlayBackground)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(accent.opacity(0.5), lineWidth: 1)
+        }
+    }
+
+    private var separator: some View {
+        Rectangle().fill(PanelPalette.divider).frame(width: 1, height: 16).padding(.horizontal, 2)
+    }
+
+    private func iconButton(
+        _ symbol: String, help: LocalizedStringKey, active: Bool = false, enabled: Bool = true,
+        tint: Color? = nil, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(active ? accent : (tint ?? PanelPalette.textPrimary))
+                .frame(width: 26, height: 26)
+                .background {
+                    if active {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(accent.opacity(0.16))
+                    }
+                }
+                .opacity(enabled ? 1 : 0.35)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .help(help)
+    }
+
+    private func colorDot(_ color: AnnotationColor) -> some View {
+        let selected = state.style.color == color
+        return Button {
+            actions.setColor(color)
+        } label: {
+            Circle()
+                .fill(Color(nsColor: color.nsColor))
+                .overlay { Circle().strokeBorder(PanelPalette.textPrimary.opacity(0.25), lineWidth: 0.5) }
+                .frame(width: 13, height: 13)
+                .padding(3)
+                .overlay {
+                    if selected { Circle().strokeBorder(accent, lineWidth: 1.5) }
+                }
+        }
+        .buttonStyle(.plain)
+        .help(Self.colorHelp(color))
+    }
+
+    private func levelButton(_ level: Int) -> some View {
+        let selected = state.style.clampedLevel == level
+        return Button {
+            actions.setLevel(level)
+        } label: {
+            Circle()
+                .fill(selected ? accent : PanelPalette.textSecondary)
+                .frame(width: CGFloat(4 + level * 3), height: CGFloat(4 + level * 3))
+                .frame(width: 22, height: 22)
+        }
+        .buttonStyle(.plain)
+        .help(level == 0 ? "Thin" : level == 1 ? "Medium" : "Thick")
+    }
+
+    private static func colorHelp(_ color: AnnotationColor) -> LocalizedStringKey {
+        switch color {
+        case .red: "Red"
+        case .yellow: "Yellow"
+        case .green: "Green"
+        case .blue: "Blue"
+        case .white: "White"
+        case .black: "Black"
+        }
+    }
+}
