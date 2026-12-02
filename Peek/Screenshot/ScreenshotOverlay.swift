@@ -225,9 +225,7 @@ final class OverlayCanvas: NSView {
         if isSelection {
             drawSelectionContent(session: session, ctx: ctx, selection: highlight)
         } else {
-            // 悬停：淡填充 + 较粗的边。
-            ctx.setFillColor(accentColor.copy(alpha: 0.12) ?? accentColor)
-            ctx.fill(highlight)
+            // 悬停：只画较粗的边，窗口内容保持原样，不着色。
             ctx.setStrokeColor(accentColor)
             ctx.setLineWidth(2)
             ctx.stroke(highlight.insetBy(dx: 1, dy: 1))
