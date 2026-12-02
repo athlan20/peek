@@ -29,6 +29,9 @@ final class StatusItemMenu {
     private func showMenu(event: NSEvent, view: NSView) {
         let menu = NSMenu()
         menu.addItem(item(L10n.text("Open Peek"), #selector(openHome)))
+        if let capture = ScreenshotModule.shared.menuItem(target: self, action: #selector(takeScreenshot)) {
+            menu.addItem(capture)
+        }
         menu.addItem(item(L10n.text("Settings…"), #selector(openSettings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item(L10n.text("Quit Peek"), #selector(quit), key: "q"))
@@ -42,6 +45,10 @@ final class StatusItemMenu {
     }
 
     @objc private func openHome() { open?(.home) }
+    @objc private func takeScreenshot() {
+        // 等右键菜单收起后再进入截图，免得菜单消失动画被冻进快照。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ScreenshotModule.shared.start() }
+    }
     @objc private func openSettings() { open?(.settings) }
     @objc private func quit() { NSApplication.shared.terminate(nil) }
 }
