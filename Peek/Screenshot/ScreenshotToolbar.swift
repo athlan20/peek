@@ -54,7 +54,25 @@ struct ScreenshotToolbarActions {
 
 /// 选区旁的工具栏：一行，细边框胶囊，当前项用皮肤强调色。
 struct ScreenshotToolbarView: View {
-    static let size = CGSize(width: 560, height: 36)
+    // 宽度按内容算出来，加按钮时不会再溢出边框。
+    private static let spacing: CGFloat = 4
+    private static let padding: CGFloat = 8
+    private static let iconWidth: CGFloat = 26
+    private static let dotWidth: CGFloat = 19  // 13 + 2 × 3
+    private static let levelWidth: CGFloat = 22
+    private static let separatorWidth: CGFloat = 5  // 1 + 2 × 2
+    private static let iconCount = AnnotationTool.allCases.count + 5  // 撤销、重做、取消、保存、完成
+    private static let separatorCount = 4
+    static let size: CGSize = {
+        let items = iconCount + AnnotationColor.allCases.count + 3 + separatorCount
+        let width = CGFloat(iconCount) * iconWidth
+            + CGFloat(AnnotationColor.allCases.count) * dotWidth
+            + 3 * levelWidth
+            + CGFloat(separatorCount) * separatorWidth
+            + CGFloat(items - 1) * spacing
+            + 2 * padding
+        return CGSize(width: ceil(width), height: 36)
+    }()
 
     var state: ScreenshotEditorState
     var actions: ScreenshotToolbarActions
@@ -62,7 +80,7 @@ struct ScreenshotToolbarView: View {
     private var accent: Color { PanelPalette.networkAccent }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Self.spacing) {
             ForEach(AnnotationTool.allCases) { tool in
                 iconButton(tool.symbol, help: tool.help, active: state.tool == tool) {
                     actions.selectTool(state.tool == tool ? nil : tool)
@@ -84,7 +102,7 @@ struct ScreenshotToolbarView: View {
             iconButton("square.and.arrow.down", help: "Save (⌘S)", action: actions.save)
             iconButton("checkmark", help: "Copy and finish (↩)", tint: accent, action: actions.copy)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, Self.padding)
         .frame(width: Self.size.width, height: Self.size.height)
         .background {
             RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PanelPalette.overlayBackground)
@@ -104,9 +122,11 @@ struct ScreenshotToolbarView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                // 有些符号（如 textformat）在中文环境下会换成“格式”字样，图标一律用拉丁字形。
+                .environment(\.locale, Locale(identifier: "en"))
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(active ? accent : (tint ?? PanelPalette.textPrimary))
-                .frame(width: 26, height: 26)
+                .frame(width: Self.iconWidth, height: 26)
                 .background {
                     if active {
                         RoundedRectangle(cornerRadius: 6, style: .continuous).fill(accent.opacity(0.16))
@@ -145,7 +165,7 @@ struct ScreenshotToolbarView: View {
             Circle()
                 .fill(selected ? accent : PanelPalette.textSecondary)
                 .frame(width: CGFloat(4 + level * 3), height: CGFloat(4 + level * 3))
-                .frame(width: 22, height: 22)
+                .frame(width: Self.levelWidth, height: 22)
         }
         .buttonStyle(.plain)
         .help(level == 0 ? "Thin" : level == 1 ? "Medium" : "Thick")
