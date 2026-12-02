@@ -117,28 +117,19 @@ enum ScreenshotGeometry {
 
     // MARK: - 文件名
 
-    /// `Peek 2026-12-02 15.30.12.png`。固定 POSIX 区域和 24 小时制，不随系统语言变化。
-    static func fileName(for date: Date, timeZone: TimeZone = .current, index: Int = 1) -> String {
+    /// 存储对话框里的默认文件名：`peekshot_20261202_153012.jpg`。
+    /// 固定 POSIX 区域和 24 小时制，不随系统语言变化。重名由存储对话框询问是否替换。
+    static func fileName(for date: Date, timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let suffix = index > 1 ? " \(index)" : ""
-        return "Peek \(formatter.string(from: date))\(suffix).png"
+        formatter.dateFormat = "yyyyMMdd_HHmmss"
+        return "peekshot_\(formatter.string(from: date)).jpg"
     }
 
-    /// 在 `directory` 下找一个不重名的文件名。`exists` 可注入，测试用。
-    static func uniqueFileName(
-        for date: Date, in directory: URL, timeZone: TimeZone = .current,
-        exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
-    ) -> String {
-        var index = 1
-        while index < 10_000 {
-            let name = fileName(for: date, timeZone: timeZone, index: index)
-            if !exists(directory.appendingPathComponent(name)) { return name }
-            index += 1
-        }
-        return fileName(for: date, timeZone: timeZone, index: index)
+    /// 按扩展名决定存成什么格式：.png 存 PNG，其余（.jpg、.jpeg、没写）存 JPG。
+    static func saveFormat(for url: URL) -> ScreenshotRenderer.Format {
+        url.pathExtension.lowercased() == "png" ? .png : .jpeg
     }
 }
 

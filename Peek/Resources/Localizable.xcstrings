@@ -1185,18 +1185,18 @@
         }
       }
     },
-    "Check that Peek can write to the folder chosen in Settings.": {
+    "Check that Peek can write to the chosen folder.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check that Peek can write to the folder chosen in Settings."
+            "value": "Check that Peek can write to the chosen folder."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请确认 Peek 可以写入设置里选择的文件夹。"
+            "value": "请确认 Peek 能写入所选的文件夹。"
           }
         }
       }
