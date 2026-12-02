@@ -24,9 +24,13 @@ struct SettingsView: View {
         .frame(minWidth: 460, minHeight: 430)
         .background(PanelPalette.panelBackground)
         .toolbarBackground(PanelPalette.panelBackground, for: .windowToolbar)
-        .onAppear { model.reloadFullDiskAccess() }
+        .onAppear {
+            model.reloadFullDiskAccess()
+            model.reloadScreenshotDirectory()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.reloadFullDiskAccess()
+            model.reloadScreenshotDirectory()
         }
     }
 
