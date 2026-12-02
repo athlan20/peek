@@ -64,14 +64,18 @@ struct ScreenshotToolbarView: View {
     private static let iconCount = AnnotationTool.allCases.count + 5  // 撤销、重做、取消、保存、完成
     private static let separatorCount = 4
     static let size: CGSize = {
-        let items = iconCount + AnnotationColor.allCases.count + 3 + separatorCount
-        let width = CGFloat(iconCount) * iconWidth
-            + CGFloat(AnnotationColor.allCases.count) * dotWidth
-            + 3 * levelWidth
-            + CGFloat(separatorCount) * separatorWidth
-            + CGFloat(items - 1) * spacing
-            + 2 * padding
-        return CGSize(width: ceil(width), height: 36)
+        // 分步累加：写成一个长表达式时，CI 上较老的 Xcode 类型检查会超时。
+        let colorCount = AnnotationColor.allCases.count
+        let levelCount = 3
+        let items: Int = iconCount + colorCount + levelCount + separatorCount
+        var width: CGFloat = 0
+        width += CGFloat(iconCount) * iconWidth
+        width += CGFloat(colorCount) * dotWidth
+        width += CGFloat(levelCount) * levelWidth
+        width += CGFloat(separatorCount) * separatorWidth
+        width += CGFloat(items - 1) * spacing
+        width += 2 * padding
+        return CGSize(width: width.rounded(.up), height: 36)
     }()
 
     var state: ScreenshotEditorState
