@@ -14,6 +14,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(spacing: 12) {
                 generalCard
+                featuresCard
                 fullDiskAccessCard
                 updateCard
                 sponsorCard
@@ -262,6 +263,92 @@ struct SettingsView: View {
             }
             .padding(2)
         }
+    }
+
+
+    // MARK: - 功能模块
+
+    private var featuresCard: some View {
+        BentoCard(borderColor: PanelPalette.networkAccent, topGlow: PanelPalette.networkGlow) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("FEATURES")
+                    .font(.system(size: 11, weight: .semibold))
+                    .tracking(0.4)
+                    .foregroundStyle(PanelPalette.textSecondary)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(isOn: screenshotEnabledSelection) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Screenshot")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(PanelPalette.textPrimary)
+                            Text("Capture a region or window, annotate, copy or save")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(PanelPalette.textMuted)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .tint(PanelPalette.cpuAccent)
+
+                    if model.screenshotEnabled {
+                        Text("Screen Recording permission is requested the first time you take a screenshot.")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(PanelPalette.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                if model.screenshotEnabled {
+                    Rectangle().fill(PanelPalette.divider).frame(height: 1)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Shortcut")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(PanelPalette.textPrimary)
+                            if model.screenshotHotKeyConflict {
+                                Text("That shortcut is already in use. The previous one is kept.")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(PanelPalette.thermalAccent)
+                            }
+                        }
+                        Spacer()
+                        ShortcutRecorder(combo: model.screenshotHotKey) { model.setScreenshotHotKey($0) }
+                    }
+
+                    Rectangle().fill(PanelPalette.divider).frame(height: 1)
+
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Save to")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(PanelPalette.textPrimary)
+                            Text(verbatim: model.screenshotSaveDirectoryTitle)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(PanelPalette.textMuted)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer()
+                        if model.screenshotSaveDirectoryPath != nil {
+                            SettingsPillButton(title: Text("Use Desktop"), systemName: "arrow.uturn.backward") {
+                                model.resetScreenshotDirectory()
+                            }
+                        }
+                        SettingsPillButton(title: Text("Choose…"), systemName: "folder") {
+                            model.chooseScreenshotDirectory()
+                        }
+                    }
+                }
+            }
+            .padding(2)
+        }
+    }
+
+    private var screenshotEnabledSelection: Binding<Bool> {
+        Binding(
+            get: { model.screenshotEnabled },
+            set: { model.setScreenshotEnabled($0) })
     }
 
     private var launchAtLoginSelection: Binding<Bool> {

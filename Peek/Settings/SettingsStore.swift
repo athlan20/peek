@@ -10,6 +10,10 @@ import Foundation
 /// - `app.appearance`：界面外观（`system` / `light` / `dark`），默认跟随系统。
 /// - `app.menuBarMetric`：菜单栏显示指标（`cpu` / `memory` / `network` / `temperature` / `none`），默认 `cpu`。
 ///
+/// - `modules.<id>.enabled`：功能模块开关，缺省关闭（旧数据没有这个键，所以全部关闭）。
+/// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
+/// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
+///
 /// `UserDefaults` 可注入，测试里用临时 suite。
 struct SettingsStore {
     static let whitelistKey = "clean.whitelist"
@@ -18,6 +22,9 @@ struct SettingsStore {
     static let appLanguageKey = "app.language"
     static let appAppearanceKey = "app.appearance"
     static let menuBarMetricKey = "app.menuBarMetric"
+    static let screenshotHotKeyCodeKey = "screenshot.hotkey.keyCode"
+    static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
+    static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
 
     /// 面板打开时可选的采样间隔（秒）。
     static let refreshIntervalOptions = [1, 3, 5, 10]
@@ -147,5 +154,67 @@ struct SettingsStore {
         nonmutating set {
             defaults.set(newValue.rawValue, forKey: Self.menuBarMetricKey)
         }
+    }
+
+    // MARK: - 功能模块
+
+    static func moduleKey(_ id: String) -> String { "modules.\(id).enabled" }
+
+    /// 没有这个键（旧数据）一律视为关闭。
+    func isModuleEnabled(_ id: String) -> Bool {
+        defaults.bool(forKey: Self.moduleKey(id))
+    }
+
+    func setModule(_ id: String, enabled: Bool) {
+        defaults.set(enabled, forKey: Self.moduleKey(id))
+    }
+
+    // MARK: - 截图
+
+    /// 没有或无效（不含 ⌘⌃⌥ 之一）时回退默认 ⌘⇧2。
+    var screenshotHotKey: KeyCombo {
+        get {
+            guard defaults.object(forKey: Self.screenshotHotKeyCodeKey) != nil,
+                  defaults.object(forKey: Self.screenshotHotKeyModifiersKey) != nil
+            else { return .screenshotDefault }
+            let combo = KeyCombo(
+                keyCode: UInt32(max(0, defaults.integer(forKey: Self.screenshotHotKeyCodeKey))),
+                modifiers: UInt32(max(0, defaults.integer(forKey: Self.screenshotHotKeyModifiersKey))))
+            return combo.isValid ? combo : .screenshotDefault
+        }
+        nonmutating set {
+            guard newValue.isValid else { return }
+            defaults.set(Int(newValue.keyCode), forKey: Self.screenshotHotKeyCodeKey)
+            defaults.set(Int(newValue.modifiers), forKey: Self.screenshotHotKeyModifiersKey)
+        }
+    }
+
+    /// 用户选的保存目录；没设置返回 nil。
+    var screenshotSaveDirectoryPath: String? {
+        get {
+            guard let raw = defaults.string(forKey: Self.screenshotSaveDirectoryKey),
+                  let path = CleanGuard.normalized(raw)
+            else { return nil }
+            return path
+        }
+        nonmutating set {
+            if let newValue, let path = CleanGuard.normalized(newValue) {
+                defaults.set(path, forKey: Self.screenshotSaveDirectoryKey)
+            } else {
+                defaults.removeObject(forKey: Self.screenshotSaveDirectoryKey)
+            }
+        }
+    }
+
+    /// 实际使用的保存目录：用户选的（存在才用），否则桌面。
+    func screenshotSaveDirectory(fileManager: FileManager = .default) -> URL {
+        if let path = screenshotSaveDirectoryPath {
+            var isDir: ObjCBool = false
+            if fileManager.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue {
+                return URL(fileURLWithPath: path, isDirectory: true)
+            }
+        }
+        return fileManager.urls(for: .desktopDirectory, in: .userDomainMask).first
+            ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
     }
 }
