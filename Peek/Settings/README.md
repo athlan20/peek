@@ -8,3 +8,4 @@
 - `SettingsModel.swift`：`@MainActor` 状态，处理选择文件/文件夹、完全磁盘访问探测、开机启动（`SMAppService.mainApp`），刷新间隔改完调用 `SystemMonitor.restartTimer()`。
 - `SettingsView.swift`：极简 `Form` 界面，分区为皮肤、清理白名单、项目扫描目录、刷新间隔、完全磁盘访问、开机启动、最近历史。
 - 测试：`PeekTests/SettingsStoreTests.swift`（临时 suite，不碰真实用户设置）。
+- `ShortcutRecorder.swift`：快捷键录制按钮（PEEK-25）。功能模块开关、截图快捷键、保存位置也存在 `SettingsStore`，界面是设置窗口里的“功能”卡片。
