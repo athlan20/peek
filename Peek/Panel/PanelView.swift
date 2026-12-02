@@ -20,6 +20,14 @@ struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            // 刚升级时的“已更新到 vX.Y.Z”提示，关掉后不再出现。
+            if let whatsNew = updater.whatsNew {
+                WhatsNewBanner(
+                    whatsNew: whatsNew,
+                    openReleasePage: { NSWorkspace.shared.open(whatsNew.releasePageURL) },
+                    dismiss: { withAnimation(.easeInOut(duration: 0.2)) { updater.dismissWhatsNew() } })
+            }
+
             // 第一行：CPU + MEM
             HStack(spacing: 10) {
                 CPUCard(
