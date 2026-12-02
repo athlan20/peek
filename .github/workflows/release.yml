@@ -74,9 +74,17 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${{ steps.meta.outputs.tag }}"
+          # 更新说明写在 docs/release-notes/<tag>.md（分“## 中文”“## English”两段），app 按界面语言显示。
+          # 没有这个文件才让 GitHub 自动生成。已存在的 Release 只补传文件，不覆盖网页上改过的说明。
+          NOTES_FILE="docs/release-notes/${TAG}.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
+          elif [[ -f "$NOTES_FILE" ]]; then
+            gh release create "$TAG" dist/* \
+              --title "Peek ${TAG}" \
+              --notes-file "$NOTES_FILE"
           else
+            echo "::warning::没有 ${NOTES_FILE}，用 GitHub 自动生成的说明"
             gh release create "$TAG" dist/* \
               --title "Peek ${TAG}" \
               --generate-notes
