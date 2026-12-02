@@ -412,12 +412,8 @@ struct SettingsView: View {
                         updater.downloadAndInstall(release)
                     }
                 }
-                if !release.notes.isEmpty {
-                    Text(verbatim: release.notes)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(PanelPalette.textSecondary)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                ReleaseNotesList(rawNotes: release.notes) {
+                    updater.openReleasePage(release)
                 }
             }
 
