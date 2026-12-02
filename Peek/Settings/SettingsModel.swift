@@ -78,6 +78,11 @@ final class SettingsModel {
 
     // MARK: - 完全磁盘访问
 
+    /// 截图保存后会改保存位置，设置窗口出现或回到前台时重新读取。
+    func reloadScreenshotDirectory() {
+        screenshotSaveDirectoryPath = store.screenshotSaveDirectoryPath
+    }
+
     func reloadFullDiskAccess() {
         hasFullDiskAccess = CleanFS.probeFullDiskAccess(home: FileManager.default.homeDirectoryForCurrentUser)
     }

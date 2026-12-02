@@ -21,16 +21,44 @@ enum ScreenshotRenderer {
         return ctx.makeImage()
     }
 
+    enum Format { case png, jpeg }
+
+    /// JPG 质量：截图里多是文字和细线，压得太狠会糊边。
+    static let jpegQuality: CGFloat = 0.92
+
     /// PNG 数据，写入 DPI = 72 × scale，让预览里的点尺寸等于逻辑尺寸。
     static func pngData(_ image: CGImage, scale: CGFloat) -> Data? {
+        encode(image, scale: scale, format: .png)
+    }
+
+    static func encode(_ image: CGImage, scale: CGFloat, format: Format) -> Data? {
+        let type: UTType = format == .png ? .png : .jpeg
+        // JPG 没有透明通道：窗口截图的透明圆角会变黑，先铺一层白底。
+        guard let source = format == .jpeg ? flattenedOnWhite(image) : image else { return nil }
         let data = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        guard let dest = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
         let dpi = 72 * scale
-        let props: [CFString: Any] = [
+        var props: [CFString: Any] = [
             kCGImagePropertyDPIWidth: dpi,
             kCGImagePropertyDPIHeight: dpi,
         ]
-        CGImageDestinationAddImage(dest, image, props as CFDictionary)
+        if format == .jpeg { props[kCGImageDestinationLossyCompressionQuality] = jpegQuality }
+        CGImageDestinationAddImage(dest, source, props as CFDictionary)
         return CGImageDestinationFinalize(dest) ? data as Data : nil
+    }
+
+    /// 把带透明的图铺到白底上，输出不带 alpha 的图。
+    static func flattenedOnWhite(_ image: CGImage) -> CGImage? {
+        let w = image.width, h = image.height
+        let space = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let ctx = CGContext(
+            data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: w, height: h)
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fill(rect)
+        ctx.draw(image, in: rect)
+        return ctx.makeImage()
     }
 }

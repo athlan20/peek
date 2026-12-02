@@ -552,30 +552,59 @@ final class ScreenshotSession {
             }
             close()
         case .save:
-            let directory = store.screenshotSaveDirectory()
-            let name = ScreenshotGeometry.uniqueFileName(for: Date(), in: directory)
-            do {
-                try png.write(to: directory.appendingPathComponent(name), options: .atomic)
-                close()
-            } catch {
-                presentError(
-                    title: "Couldn’t save the screenshot",
-                    message: "Check that Peek can write to the folder chosen in Settings.")
-            }
+            saveWithPanel(image, scale: base.scale)
         }
+    }
+
+    /// 弹出系统存储对话框：默认打开上次保存的文件夹，默认名 `peekshot_时间戳.jpg`。
+    /// 取消就回到编辑界面，选区和标注都保留。
+    private func saveWithPanel(_ image: CGImage, scale: CGFloat) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.jpeg, .png]
+        panel.allowsOtherFileTypes = false
+        panel.isExtensionHidden = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = store.screenshotSaveDirectory()
+        panel.nameFieldStringValue = ScreenshotGeometry.fileName(for: Date())
+
+        let response = withOverlayLowered { panel.runModal() }
+        guard response == .OK, let url = panel.url else { return }
+
+        let format = ScreenshotGeometry.saveFormat(for: url)
+        guard let data = ScreenshotRenderer.encode(image, scale: scale, format: format) else {
+            presentError(title: "Couldn’t take the screenshot", message: "The image could not be created.")
+            return
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+            // 下次默认打开这个文件夹，设置里的保存位置也跟着显示它。
+            store.screenshotSaveDirectoryPath = url.deletingLastPathComponent().path
+            close()
+        } catch {
+            presentError(
+                title: "Couldn’t save the screenshot",
+                message: "Check that Peek can write to the chosen folder.")
+        }
+    }
+
+    /// 遮罩层级很高，会盖住系统对话框，所以弹框期间先降低遮罩层级，结束后恢复并拿回键盘焦点。
+    private func withOverlayLowered<T>(_ body: () -> T) -> T {
+        for entry in screens { entry.panel.level = .normal }
+        NSApp.activate(ignoringOtherApps: true)
+        let result = body()
+        for entry in screens { entry.panel.level = .screenSaver }
+        screens.first { $0.panel.isVisible }?.panel.makeKeyAndOrderFront(nil)
+        return result
     }
 
     /// 遮罩层级很高会盖住提示框，所以弹框期间先降低遮罩层级。
     private func presentError(title: String.LocalizationValue, message: String.LocalizationValue) {
-        for entry in screens { entry.panel.level = .normal }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L10n.text(title)
         alert.informativeText = L10n.text(message)
         alert.addButton(withTitle: L10n.text("OK"))
-        alert.runModal()
-        for entry in screens { entry.panel.level = .screenSaver }
-        screens.first { $0.panel.isVisible }?.panel.makeKeyAndOrderFront(nil)
+        withOverlayLowered { _ = alert.runModal() }
     }
 }
 

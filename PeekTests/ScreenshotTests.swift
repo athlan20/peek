@@ -1,3 +1,5 @@
+import UniformTypeIdentifiers
+import ImageIO
 import XCTest
 @testable import Peek
 
@@ -12,21 +14,35 @@ final class ScreenshotTests: XCTestCase {
         cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
         let date = cal.date(from: c)!
         XCTAssertEqual(
-            ScreenshotGeometry.fileName(for: date, timeZone: cal.timeZone), "Peek 2026-12-02 15.30.12.png")
-        XCTAssertEqual(
-            ScreenshotGeometry.fileName(for: date, timeZone: cal.timeZone, index: 3), "Peek 2026-12-02 15.30.12 3.png")
+            ScreenshotGeometry.fileName(for: date, timeZone: cal.timeZone), "peekshot_20261202_153012.jpg")
     }
 
-    func testUniqueFileNameSkipsExisting() {
-        let date = Date(timeIntervalSince1970: 1_800_000_000)
-        let dir = URL(fileURLWithPath: "/tmp/x", isDirectory: true)
-        let tz = TimeZone(secondsFromGMT: 0)!
-        let first = ScreenshotGeometry.fileName(for: date, timeZone: tz)
-        let second = ScreenshotGeometry.fileName(for: date, timeZone: tz, index: 2)
-        let name = ScreenshotGeometry.uniqueFileName(for: date, in: dir, timeZone: tz) {
-            $0.lastPathComponent == first
-        }
-        XCTAssertEqual(name, second)
+    func testSaveFormatFollowsExtension() {
+        XCTAssertEqual(ScreenshotGeometry.saveFormat(for: URL(fileURLWithPath: "/tmp/a.jpg")), .jpeg)
+        XCTAssertEqual(ScreenshotGeometry.saveFormat(for: URL(fileURLWithPath: "/tmp/a.JPEG")), .jpeg)
+        XCTAssertEqual(ScreenshotGeometry.saveFormat(for: URL(fileURLWithPath: "/tmp/a.PNG")), .png)
+        XCTAssertEqual(ScreenshotGeometry.saveFormat(for: URL(fileURLWithPath: "/tmp/a")), .jpeg)
+    }
+
+    func testJPEGFlattensTransparencyOnWhite() throws {
+        // 2×2 全透明图：存成 JPG 后应是白色，不是黑色。
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = try XCTUnwrap(CGContext(
+            data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let transparent = try XCTUnwrap(ctx.makeImage())
+        let data = try XCTUnwrap(ScreenshotRenderer.encode(transparent, scale: 2, format: .jpeg))
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        XCTAssertEqual(CGImageSourceGetType(source) as String?, UTType.jpeg.identifier)
+        let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let out = try XCTUnwrap(CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        out.draw(decoded, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let px = try XCTUnwrap(out.data).assumingMemoryBound(to: UInt8.self)
+        XCTAssertGreaterThan(px[0], 240)
+        XCTAssertGreaterThan(px[1], 240)
+        XCTAssertGreaterThan(px[2], 240)
     }
 
     // MARK: - 坐标
