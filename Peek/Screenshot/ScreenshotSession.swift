@@ -1,0 +1,584 @@
+import AppKit
+import CoreGraphics
+@preconcurrency import ScreenCaptureKit
+
+/// 一次截图会话：持有每块屏幕的遮罩、选区、标注，处理鼠标键盘，输出结果。行为见 `docs/screenshot.md`。
+@MainActor
+final class ScreenshotSession {
+    struct ScreenEntry {
+        let snapshot: ScreenSnapshot
+        let panel: OverlayPanel
+        let view: OverlayView
+    }
+
+    enum Interaction {
+        case none
+        /// 按下还没动：松开算单击。
+        case pending(start: CGPoint, screen: Int)
+        case newSelection(start: CGPoint)
+        case moveSelection(last: CGPoint)
+        case resize(ScreenshotGeometry.Handle, original: CGRect)
+        case drawing(start: CGPoint)
+        case moveAnnotation(original: any Annotation, start: CGPoint)
+    }
+
+    enum Output { case copy, save }
+
+    let editor = ScreenshotEditorState()
+    private(set) var screens: [ScreenEntry] = []
+    private let context: CaptureContext
+    private let windows: [ScreenshotWindowInfo]
+    private let store: SettingsStore
+    private var onClose: (() -> Void)?
+    private var resignObserver: NSObjectProtocol?
+
+    // 选区
+    private(set) var selection: CGRect?
+    private(set) var selectionScreen: Int?
+    private var windowBase: AnnotationBase?
+    private(set) var windowCapturePending = false
+    private var baseCache: (rect: CGRect, screen: Int, base: AnnotationBase)?
+
+    // 悬停
+    private(set) var hoverScreen: Int?
+    private(set) var hoverRect: CGRect?
+
+    // 标注
+    private(set) var document = AnnotationDocument()
+    private(set) var preview: (any Annotation)?
+    private var previewReplaces: UUID?
+    private(set) var selectedID: UUID?
+    private var penPoints: [CGPoint] = []
+    private(set) var interaction: Interaction = .none
+
+    init(context: CaptureContext, windows: [ScreenshotWindowInfo], store: SettingsStore, onClose: @escaping () -> Void) {
+        self.context = context
+        self.windows = windows
+        self.store = store
+        self.onClose = onClose
+    }
+
+    // MARK: - 生命周期
+
+    func start() {
+        let nsScreens = NSScreen.screens
+        for snapshot in context.snapshots {
+            guard let screen = nsScreens.first(where: {
+                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == snapshot.displayID
+            }) else { continue }
+            let index = screens.count
+            let view = OverlayView(session: self, index: index, snapshot: snapshot, toolbarActions: toolbarActions)
+            let panel = OverlayPanel(screen: screen, contentView: view)
+            screens.append(ScreenEntry(snapshot: snapshot, panel: panel, view: view))
+        }
+        guard !screens.isEmpty else { close(); return }
+        NSApp.activate(ignoringOtherApps: true)
+        let mouse = NSEvent.mouseLocation
+        let keyIndex = screens.firstIndex { NSMouseInRect(mouse, $0.panel.frame, false) } ?? 0
+        for (i, entry) in screens.enumerated() where i != keyIndex { entry.panel.orderFrontRegardless() }
+        screens[keyIndex].panel.makeKeyAndOrderFront(nil)
+        screens[keyIndex].panel.makeFirstResponder(screens[keyIndex].view)
+        updateHover(screen: keyIndex, point: screens[keyIndex].view.convert(
+            screens[keyIndex].panel.mouseLocationOutsideOfEventStream, from: nil))
+        // 用户切走（⌘Tab 等）就退出，免得遮罩留在后面。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self, self.onClose != nil else { return }
+            self.resignObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.close() }
+            }
+        }
+    }
+
+    func close() {
+        guard let handler = onClose else { return }
+        onClose = nil
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
+        for entry in screens {
+            entry.view.endTextEditing(commit: false)
+            entry.panel.orderOut(nil)
+            entry.panel.close()
+        }
+        screens = []
+        NSCursor.arrow.set()
+        handler()
+    }
+
+    // MARK: - 派生状态
+
+    /// 窗口截图和已有标注都会锁定选区。
+    var isLocked: Bool { windowBase != nil || windowCapturePending || !document.items.isEmpty }
+
+    /// 要高亮（不压暗）的矩形：已有选区，否则悬停对象。
+    func highlight(forScreen index: Int) -> CGRect? {
+        if let selection { return selectionScreen == index ? selection : nil }
+        return hoverScreen == index ? hoverRect : nil
+    }
+
+    var isEditing: Bool {
+        guard selection != nil, !windowCapturePending else { return false }
+        switch interaction {
+        case .newSelection, .pending: return false
+        default: return true
+        }
+    }
+
+    /// 屏幕上要画的标注：文档里的，被移动的那个换成预览，正在画的追加在最后。
+    var displayItems: [any Annotation] {
+        var items = document.items
+        if let preview {
+            if let id = previewReplaces, let i = items.firstIndex(where: { $0.id == id }) {
+                items[i] = preview
+            } else {
+                items.append(preview)
+            }
+        }
+        return items
+    }
+
+    /// 当前选区对应的底图。区域截图是快照里的裁剪；窗口截图是窗口图。
+    func currentBase() -> AnnotationBase? {
+        guard let selection, let index = selectionScreen else { return nil }
+        if let windowBase { return windowBase }
+        if let cache = baseCache, cache.rect == selection, cache.screen == index { return cache.base }
+        let snapshot = screens[index].snapshot
+        let px = ScreenshotGeometry.pixelRect(
+            for: selection, scale: snapshot.scale,
+            pixelSize: CGSize(width: snapshot.image.width, height: snapshot.image.height))
+        guard px.width >= 1, px.height >= 1, let cropped = snapshot.image.cropping(to: px) else { return nil }
+        let base = AnnotationBase(image: cropped, scale: snapshot.scale)
+        baseCache = (selection, index, base)
+        return base
+    }
+
+    /// 窗口截图时用来画窗口图。
+    var windowImage: CGImage? { windowBase?.image }
+
+    func screenBounds(_ index: Int) -> CGRect {
+        CGRect(origin: .zero, size: screens[index].snapshot.bounds.size)
+    }
+
+    // MARK: - 鼠标
+
+    func mouseMoved(screen: Int, point: CGPoint) {
+        guard selection == nil else { return }
+        updateHover(screen: screen, point: point)
+    }
+
+    private func updateHover(screen: Int, point: CGPoint) {
+        guard screens.indices.contains(screen), selection == nil else { return }
+        let origin = screens[screen].snapshot.bounds.origin
+        let global = ScreenshotGeometry.globalPoint(local: point, screenOrigin: origin)
+        hoverScreen = screen
+        if let info = ScreenshotWindowInfo.hit(windows, at: global, excludingPID: ProcessInfo.processInfo.processIdentifier) {
+            hoverRect = ScreenshotGeometry.localRect(global: info.bounds, screenOrigin: origin)
+        } else {
+            hoverRect = screenBounds(screen)
+        }
+        refresh()
+    }
+
+    func mouseDown(screen: Int, point p: CGPoint, clickCount: Int) {
+        guard !windowCapturePending else { return }
+        commitPendingText()
+        if let sel = selection, selectionScreen == screen {
+            if sel.contains(p) {
+                if clickCount >= 2, editor.tool == nil {
+                    finish(.copy)
+                    return
+                }
+                if let tool = editor.tool {
+                    beginTool(tool, at: p, in: sel, screen: screen)
+                    return
+                }
+                let local = CGPoint(x: p.x - sel.minX, y: p.y - sel.minY)
+                if let hit = document.topmostHit(at: local) {
+                    selectedID = hit.id
+                    syncStyleFromSelection()
+                    interaction = .moveAnnotation(original: hit, start: p)
+                    refresh()
+                    return
+                }
+                selectedID = nil
+                if !isLocked {
+                    if let h = ScreenshotGeometry.handle(at: p, in: sel) {
+                        interaction = .resize(h, original: sel)
+                    } else {
+                        interaction = .moveSelection(last: p)
+                    }
+                }
+                refresh()
+                return
+            }
+            if !isLocked, let h = ScreenshotGeometry.handle(at: p, in: sel) {
+                interaction = .resize(h, original: sel)
+                return
+            }
+            resetSelection()
+        } else if selection != nil {
+            resetSelection()
+        }
+        interaction = .pending(start: p, screen: screen)
+        refresh()
+    }
+
+    func mouseDragged(screen: Int, point p: CGPoint) {
+        switch interaction {
+        case .none:
+            break
+        case .pending(let start, let s):
+            guard hypot(p.x - start.x, p.y - start.y) > 3 else { return }
+            hoverRect = nil
+            selectionScreen = s
+            interaction = .newSelection(start: start)
+            updateNewSelection(start: start, current: p, screen: s)
+        case .newSelection(let start):
+            if let s = selectionScreen { updateNewSelection(start: start, current: p, screen: s) }
+        case .moveSelection(let last):
+            guard let sel = selection, let s = selectionScreen else { return }
+            let moved = ScreenshotGeometry.move(
+                sel, by: CGVector(dx: p.x - last.x, dy: p.y - last.y), within: screenBounds(s))
+            selection = ScreenshotGeometry.pixelAligned(moved, scale: screens[s].snapshot.scale)
+            interaction = .moveSelection(last: p)
+        case .resize(let handle, let original):
+            guard let s = selectionScreen else { return }
+            let resized = ScreenshotGeometry.resize(original, handle: handle, to: p)
+            let clamped = ScreenshotGeometry.clamp(resized, to: screenBounds(s))
+            selection = ScreenshotGeometry.pixelAligned(clamped, scale: screens[s].snapshot.scale)
+        case .drawing(let start):
+            guard let tool = editor.tool, let sel = selection else { return }
+            let cp = clampPoint(p, to: sel)
+            let local = CGPoint(x: cp.x - sel.minX, y: cp.y - sel.minY)
+            let startLocal = CGPoint(x: start.x - sel.minX, y: start.y - sel.minY)
+            preview = makePreview(tool: tool, start: startLocal, current: local)
+        case .moveAnnotation(let original, let start):
+            preview = original.translated(by: CGVector(dx: p.x - start.x, dy: p.y - start.y))
+            previewReplaces = original.id
+        }
+        refresh()
+    }
+
+    func mouseUp(screen: Int, point p: CGPoint) {
+        defer { refresh() }
+        switch interaction {
+        case .pending(let start, let s):
+            interaction = .none
+            clickSelect(at: start, screen: s)
+        case .newSelection:
+            interaction = .none
+            if let sel = selection, sel.width < 8 || sel.height < 8 { resetSelection() }
+        case .moveSelection, .resize:
+            interaction = .none
+        case .drawing:
+            interaction = .none
+            if let preview, Self.isMeaningful(preview) {
+                document.add(preview)
+                selectedID = nil
+            }
+            preview = nil
+            previewReplaces = nil
+            penPoints = []
+            syncEditor()
+        case .moveAnnotation(let original, let start):
+            interaction = .none
+            if let preview, hypot(p.x - start.x, p.y - start.y) > 0.5 {
+                document.replace(id: original.id, with: preview)
+            }
+            preview = nil
+            previewReplaces = nil
+            syncEditor()
+        case .none:
+            break
+        }
+    }
+
+    private func updateNewSelection(start: CGPoint, current: CGPoint, screen: Int) {
+        let bounds = screenBounds(screen)
+        let rect = ScreenshotGeometry.clamp(ScreenshotGeometry.rect(from: start, to: current), to: bounds)
+        selection = ScreenshotGeometry.pixelAligned(rect, scale: screens[screen].snapshot.scale)
+    }
+
+    /// 单击（没有拖动）：选中悬停的窗口；没有窗口就选整块屏幕。
+    private func clickSelect(at point: CGPoint, screen: Int) {
+        let origin = screens[screen].snapshot.bounds.origin
+        let global = ScreenshotGeometry.globalPoint(local: point, screenOrigin: origin)
+        let pid = ProcessInfo.processInfo.processIdentifier
+        guard let info = ScreenshotWindowInfo.hit(windows, at: global, excludingPID: pid) else {
+            selection = screenBounds(screen)
+            selectionScreen = screen
+            hoverRect = nil
+            return
+        }
+        let scale = screens[screen].snapshot.scale
+        let local = ScreenshotGeometry.localRect(global: info.bounds, screenOrigin: origin)
+        selectionScreen = screen
+        hoverRect = nil
+        guard let scWindow = context.scWindows[info.windowID] else {
+            selection = ScreenshotGeometry.pixelAligned(ScreenshotGeometry.clamp(local, to: screenBounds(screen)), scale: scale)
+            return
+        }
+        selection = ScreenshotGeometry.pixelAligned(local, scale: scale)
+        windowCapturePending = true
+        Task { [weak self] in
+            var image: CGImage?
+            do { image = try await ScreenCaptureService.captureWindow(scWindow, scale: scale) } catch { image = nil }
+            guard let self, self.onClose != nil else { return }
+            self.windowCapturePending = false
+            if let image {
+                let base = AnnotationBase(image: image, scale: scale)
+                self.windowBase = base
+                self.selection = CGRect(origin: local.origin, size: base.logicalSize)
+            } else {
+                // 抓窗口失败：退回为对快照裁剪窗口范围。
+                self.selection = ScreenshotGeometry.pixelAligned(
+                    ScreenshotGeometry.clamp(local, to: self.screenBounds(screen)), scale: scale)
+            }
+            self.refresh()
+        }
+    }
+
+    private func resetSelection() {
+        selection = nil
+        selectionScreen = nil
+        windowBase = nil
+        windowCapturePending = false
+        baseCache = nil
+        document = AnnotationDocument()
+        preview = nil
+        previewReplaces = nil
+        selectedID = nil
+        interaction = .none
+        syncEditor()
+        for entry in screens { entry.view.endTextEditing(commit: false) }
+        if let screen = hoverScreen, let view = screens[safe: screen]?.view {
+            let mouse = view.window?.mouseLocationOutsideOfEventStream ?? .zero
+            updateHover(screen: screen, point: view.convert(mouse, from: nil))
+        }
+    }
+
+    // MARK: - 标注绘制
+
+    private func clampPoint(_ p: CGPoint, to r: CGRect) -> CGPoint {
+        CGPoint(x: min(max(p.x, r.minX), r.maxX), y: min(max(p.y, r.minY), r.maxY))
+    }
+
+    private func beginTool(_ tool: AnnotationTool, at p: CGPoint, in sel: CGRect, screen: Int) {
+        let local = CGPoint(x: p.x - sel.minX, y: p.y - sel.minY)
+        switch tool {
+        case .number:
+            let item = NumberAnnotation(style: editor.style, center: local, number: document.nextNumber)
+            document.add(item)
+            selectedID = nil
+            syncEditor()
+            refresh()
+        case .text:
+            screens[screen].view.beginTextEditing(at: p, style: editor.style)
+        case .pen:
+            penPoints = [local]
+            preview = PenAnnotation(style: editor.style, points: penPoints)
+            interaction = .drawing(start: p)
+            refresh()
+        default:
+            interaction = .drawing(start: p)
+        }
+    }
+
+    private func makePreview(tool: AnnotationTool, start: CGPoint, current: CGPoint) -> (any Annotation)? {
+        let style = editor.style
+        switch tool {
+        case .rectangle: return RectAnnotation(style: style, rect: ScreenshotGeometry.rect(from: start, to: current))
+        case .mosaic: return MosaicAnnotation(style: style, rect: ScreenshotGeometry.rect(from: start, to: current))
+        case .arrow: return ArrowAnnotation(style: style, start: start, end: current)
+        case .pen:
+            penPoints.append(current)
+            return PenAnnotation(style: style, points: penPoints)
+        default: return nil
+        }
+    }
+
+    private static func isMeaningful(_ a: any Annotation) -> Bool {
+        switch a {
+        case let r as RectAnnotation: r.rect.width >= 2 || r.rect.height >= 2
+        case let m as MosaicAnnotation: m.rect.width >= 4 && m.rect.height >= 4
+        case let arrow as ArrowAnnotation: hypot(arrow.end.x - arrow.start.x, arrow.end.y - arrow.start.y) >= 4
+        default: true
+        }
+    }
+
+    /// 文字输入框确认。`viewPoint` 是输入框左上角在遮罩视图里的位置。
+    func finishText(_ text: String, at viewPoint: CGPoint, style: AnnotationStyle) {
+        guard let sel = selection, !text.isEmpty else { return }
+        let origin = CGPoint(x: viewPoint.x - sel.minX, y: viewPoint.y - sel.minY)
+        document.add(TextAnnotation(style: style, origin: origin, text: text))
+        selectedID = nil
+        syncEditor()
+        refresh()
+    }
+
+    func commitPendingText() {
+        for entry in screens { entry.view.endTextEditing(commit: true) }
+    }
+
+    // MARK: - 工具栏动作
+
+    private var toolbarActions: ScreenshotToolbarActions {
+        ScreenshotToolbarActions(
+            selectTool: { [weak self] in self?.selectTool($0) },
+            setColor: { [weak self] in self?.setColor($0) },
+            setLevel: { [weak self] in self?.setLevel($0) },
+            undo: { [weak self] in self?.undo() },
+            redo: { [weak self] in self?.redo() },
+            cancel: { [weak self] in self?.close() },
+            save: { [weak self] in self?.finish(.save) },
+            copy: { [weak self] in self?.finish(.copy) })
+    }
+
+    func selectTool(_ tool: AnnotationTool?) {
+        commitPendingText()
+        editor.tool = tool
+        selectedID = nil
+        refresh()
+    }
+
+    func setColor(_ color: AnnotationColor) {
+        editor.style.color = color
+        applyStyleToSelected()
+    }
+
+    func setLevel(_ level: Int) {
+        editor.style.level = level
+        applyStyleToSelected()
+    }
+
+    private func applyStyleToSelected() {
+        if let id = selectedID, let item = document.items.first(where: { $0.id == id }) {
+            document.replace(id: id, with: item.restyled(editor.style))
+            syncEditor()
+        }
+        refresh()
+    }
+
+    private func syncStyleFromSelection() {
+        if let id = selectedID, let item = document.items.first(where: { $0.id == id }) {
+            editor.style = item.style
+        }
+    }
+
+    func undo() {
+        commitPendingText()
+        if document.undo() { afterHistoryChange() }
+    }
+
+    func redo() {
+        commitPendingText()
+        if document.redo() { afterHistoryChange() }
+    }
+
+    private func afterHistoryChange() {
+        if let id = selectedID, !document.items.contains(where: { $0.id == id }) { selectedID = nil }
+        syncEditor()
+        refresh()
+    }
+
+    func deleteSelected() {
+        guard let id = selectedID else { return }
+        document.remove(id: id)
+        selectedID = nil
+        syncEditor()
+        refresh()
+    }
+
+    private func syncEditor() {
+        editor.canUndo = document.canUndo
+        editor.canRedo = document.canRedo
+    }
+
+    func refresh() {
+        for entry in screens { entry.view.sessionDidChange() }
+    }
+
+    // MARK: - 键盘
+
+    /// 返回 true 表示已处理。
+    func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        switch event.keyCode {
+        case 53:  // Esc
+            close()
+            return true
+        case 36, 76:  // Return、小键盘 Enter
+            finish(.copy)
+            return true
+        case 51, 117:  // Delete、Forward Delete
+            deleteSelected()
+            return true
+        default: break
+        }
+        if flags.contains(.command) {
+            switch chars {
+            case "z":
+                if flags.contains(.shift) { redo() } else { undo() }
+                return true
+            case "c": finish(.copy); return true
+            case "s": finish(.save); return true
+            default: break
+            }
+        }
+        return false
+    }
+
+    // MARK: - 输出
+
+    func finish(_ output: Output) {
+        commitPendingText()
+        guard selection != nil, !windowCapturePending, let base = currentBase() else { return }
+        guard let image = ScreenshotRenderer.render(base: base, annotations: document.items),
+              let png = ScreenshotRenderer.pngData(image, scale: base.scale)
+        else {
+            presentError(title: "Couldn’t take the screenshot", message: "The image could not be created.")
+            return
+        }
+        switch output {
+        case .copy:
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.declareTypes([.png, .tiff], owner: nil)
+            pasteboard.setData(png, forType: .png)
+            if let tiff = NSBitmapImageRep(cgImage: image).tiffRepresentation {
+                pasteboard.setData(tiff, forType: .tiff)
+            }
+            close()
+        case .save:
+            let directory = store.screenshotSaveDirectory()
+            let name = ScreenshotGeometry.uniqueFileName(for: Date(), in: directory)
+            do {
+                try png.write(to: directory.appendingPathComponent(name), options: .atomic)
+                close()
+            } catch {
+                presentError(
+                    title: "Couldn’t save the screenshot",
+                    message: "Check that Peek can write to the folder chosen in Settings.")
+            }
+        }
+    }
+
+    /// 遮罩层级很高会盖住提示框，所以弹框期间先降低遮罩层级。
+    private func presentError(title: String.LocalizationValue, message: String.LocalizationValue) {
+        for entry in screens { entry.panel.level = .normal }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.text(title)
+        alert.informativeText = L10n.text(message)
+        alert.addButton(withTitle: L10n.text("OK"))
+        alert.runModal()
+        for entry in screens { entry.panel.level = .screenSaver }
+        screens.first { $0.panel.isVisible }?.panel.makeKeyAndOrderFront(nil)
+    }
+}
+
+extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

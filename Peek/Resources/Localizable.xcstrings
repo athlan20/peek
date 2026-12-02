@@ -705,6 +705,22 @@
         }
       }
     },
+    "Arrow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "箭头"
+          }
+        }
+      }
+    },
     "Authorized": {
       "localizations": {
         "en": {
@@ -801,6 +817,22 @@
         }
       }
     },
+    "Black": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Black"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黑"
+          }
+        }
+      }
+    },
     "Block View": {
       "localizations": {
         "en": {
@@ -813,6 +845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "方块视图"
+          }
+        }
+      }
+    },
+    "Blue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "蓝"
           }
         }
       }
@@ -977,6 +1025,22 @@
         }
       }
     },
+    "Cancel (Esc)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel (Esc)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消（Esc）"
+          }
+        }
+      }
+    },
     "Cancelled. Items already removed are not restored.": {
       "localizations": {
         "en": {
@@ -989,6 +1053,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已取消。已经清理的内容不会恢复。"
+          }
+        }
+      }
+    },
+    "Capture a region or window, annotate, copy or save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capture a region or window, annotate, copy or save"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "框选区域或窗口，标注后复制或保存"
           }
         }
       }
@@ -1105,6 +1185,22 @@
         }
       }
     },
+    "Check that Peek can write to the folder chosen in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that Peek can write to the folder chosen in Settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认 Peek 可以写入设置里选择的文件夹。"
+          }
+        }
+      }
+    },
     "Checking for updates…": {
       "localizations": {
         "en": {
@@ -1165,6 +1261,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择位置"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择…"
           }
         }
       }
@@ -1393,6 +1505,22 @@
         }
       }
     },
+    "Copy and finish (↩)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy and finish (↩)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制并完成（↩）"
+          }
+        }
+      }
+    },
     "Couldn’t move the item to the Trash.": {
       "localizations": {
         "en": {
@@ -1425,6 +1553,22 @@
         }
       }
     },
+    "Couldn’t save the screenshot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the screenshot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存截图"
+          }
+        }
+      }
+    },
     "Couldn’t set launch at login. Add Peek manually in System Settings → Login Items.": {
       "localizations": {
         "en": {
@@ -1437,6 +1581,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法设置开机启动，请在系统设置的登录项里手动添加"
+          }
+        }
+      }
+    },
+    "Couldn’t take the screenshot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t take the screenshot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法完成截图"
           }
         }
       }
@@ -1533,6 +1693,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除…"
+          }
+        }
+      }
+    },
+    "Desktop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面"
           }
         }
       }
@@ -1725,6 +1901,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "极佳"
+          }
+        }
+      }
+    },
+    "FEATURES": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FEATURES"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "功能"
           }
         }
       }
@@ -2045,6 +2237,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "一次性授予完全磁盘访问权限后，Peek 可准确扫描磁盘空间，避免反复弹出桌面、文稿、下载、照片等系统授权框。"
+          }
+        }
+      }
+    },
+    "Green": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绿"
           }
         }
       }
@@ -2753,6 +2961,22 @@
         }
       }
     },
+    "Medium": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中"
+          }
+        }
+      }
+    },
     "Memory": {
       "localizations": {
         "en": {
@@ -2813,6 +3037,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "图标右侧显示的实时指标"
+          }
+        }
+      }
+    },
+    "Mosaic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mosaic"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "马赛克"
           }
         }
       }
@@ -3213,6 +3453,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有移除任何内容。"
+          }
+        }
+      }
+    },
+    "Number": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "序号"
           }
         }
       }
@@ -3697,6 +3953,22 @@
         }
       }
     },
+    "Peek uses Screen Recording only to capture the screenshots you take. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Screen Recording, then take the screenshot again. If it still doesn’t work, quit and reopen Peek.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek uses Screen Recording only to capture the screenshots you take. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Screen Recording, then take the screenshot again. If it still doesn’t work, quit and reopen Peek."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek 只在你截图时使用“屏幕录制”权限来抓取画面，不会录屏，也不会上传任何内容。\n\n请在“系统设置 → 隐私与安全性 → 屏幕录制”里打开 Peek，然后重新截图。如果仍然不行，请退出并重新打开 Peek。"
+          }
+        }
+      }
+    },
     "Peek works without it. If you allow it, Peek can also clean Safari’s cache and the caches of sandboxed apps, and show the size of the Trash.": {
       "localizations": {
         "en": {
@@ -3709,6 +3981,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "不授权 Peek 也能用。授权后还能清理 Safari 缓存和沙盒 App 的缓存，并显示废纸篓的大小。"
+          }
+        }
+      }
+    },
+    "Pen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画笔"
           }
         }
       }
@@ -3837,6 +4125,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "偏好设置和缓存"
+          }
+        }
+      }
+    },
+    "Press shortcut…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press shortcut…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请按下快捷键…"
           }
         }
       }
@@ -3981,6 +4285,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "最近的历史记录"
+          }
+        }
+      }
+    },
+    "Rectangle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rectangle"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "矩形"
+          }
+        }
+      }
+    },
+    "Red": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Red"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "红"
+          }
+        }
+      }
+    },
+    "Redo (⇧⌘Z)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redo (⇧⌘Z)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重做（⇧⌘Z）"
           }
         }
       }
@@ -4305,6 +4657,38 @@
         }
       }
     },
+    "Save (⌘S)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save (⌘S)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存（⌘S）"
+          }
+        }
+      }
+    },
+    "Save to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存位置"
+          }
+        }
+      }
+    },
     "Scanned %@": {
       "localizations": {
         "en": {
@@ -4365,6 +4749,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在扫描…已扫 %1$@，%2$lld 项"
+          }
+        }
+      }
+    },
+    "Screen Recording permission is requested the first time you take a screenshot.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording permission is requested the first time you take a screenshot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一次截图时会请求“屏幕录制”权限。"
+          }
+        }
+      }
+    },
+    "Screen Recording permission needed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen Recording permission needed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要屏幕录制权限"
+          }
+        }
+      }
+    },
+    "Screenshot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图"
+          }
+        }
+      }
+    },
+    "Screenshot is off. Click to turn on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot is off. Click to turn on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图已关闭，点击开启"
+          }
+        }
+      }
+    },
+    "Screenshot is on (%@). Click to turn off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot is on (%@). Click to turn off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图已开启（%@），点击关闭"
           }
         }
       }
@@ -4461,6 +4925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置…"
+          }
+        }
+      }
+    },
+    "Shortcut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷键"
           }
         }
       }
@@ -4721,6 +5201,38 @@
         }
       }
     },
+    "Text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字"
+          }
+        }
+      }
+    },
+    "That shortcut is already in use. The previous one is kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That shortcut is already in use. The previous one is kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个快捷键已被占用，仍使用之前的快捷键。"
+          }
+        }
+      }
+    },
     "The app and the selected files go to the Trash. Personal data is included — restore it from the Trash if you need it back.": {
       "localizations": {
         "en": {
@@ -4817,6 +5329,22 @@
         }
       }
     },
+    "The image could not be created.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The image could not be created."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成图片。"
+          }
+        }
+      }
+    },
     "Thermal CPU %@, %@": {
       "localizations": {
         "en": {
@@ -4845,6 +5373,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "这些是缓存和日志，应用会自己重新生成。"
+          }
+        }
+      }
+    },
+    "Thick": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thick"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粗"
+          }
+        }
+      }
+    },
+    "Thin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "细"
           }
         }
       }
@@ -5105,6 +5665,22 @@
         }
       }
     },
+    "Undo (⌘Z)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo (⌘Z)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销（⌘Z）"
+          }
+        }
+      }
+    },
     "Uninstall": {
       "localizations": {
         "en": {
@@ -5345,6 +5921,22 @@
         }
       }
     },
+    "Use Desktop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Desktop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改回桌面"
+          }
+        }
+      }
+    },
     "Use the vendor’s own uninstaller": {
       "localizations": {
         "en": {
@@ -5521,6 +6113,22 @@
         }
       }
     },
+    "White": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "White"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白"
+          }
+        }
+      }
+    },
     "Window State": {
       "localizations": {
         "en": {
@@ -5565,6 +6173,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "开启完全磁盘访问后，Peek 在磁盘分析与卸载时可以准确统计受保护目录。"
+          }
+        }
+      }
+    },
+    "Yellow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yellow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黄"
           }
         }
       }

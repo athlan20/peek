@@ -1,0 +1,343 @@
+import XCTest
+@testable import Peek
+
+/// 截图模块的纯逻辑：几何换算、文件名、窗口命中、标注撤销栈、导出渲染、设置兼容。
+final class ScreenshotTests: XCTestCase {
+    // MARK: - 文件名
+
+    func testFileNameFormat() {
+        var c = DateComponents()
+        c.year = 2026; c.month = 12; c.day = 2; c.hour = 15; c.minute = 30; c.second = 12
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let date = cal.date(from: c)!
+        XCTAssertEqual(
+            ScreenshotGeometry.fileName(for: date, timeZone: cal.timeZone), "Peek 2026-12-02 15.30.12.png")
+        XCTAssertEqual(
+            ScreenshotGeometry.fileName(for: date, timeZone: cal.timeZone, index: 3), "Peek 2026-12-02 15.30.12 3.png")
+    }
+
+    func testUniqueFileNameSkipsExisting() {
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        let dir = URL(fileURLWithPath: "/tmp/x", isDirectory: true)
+        let tz = TimeZone(secondsFromGMT: 0)!
+        let first = ScreenshotGeometry.fileName(for: date, timeZone: tz)
+        let second = ScreenshotGeometry.fileName(for: date, timeZone: tz, index: 2)
+        let name = ScreenshotGeometry.uniqueFileName(for: date, in: dir, timeZone: tz) {
+            $0.lastPathComponent == first
+        }
+        XCTAssertEqual(name, second)
+    }
+
+    // MARK: - 坐标
+
+    func testRectFromPointsNormalizes() {
+        let r = ScreenshotGeometry.rect(from: CGPoint(x: 50, y: 40), to: CGPoint(x: 10, y: 90))
+        XCTAssertEqual(r, CGRect(x: 10, y: 40, width: 40, height: 50))
+    }
+
+    func testPixelAlignedOnRetina() {
+        let r = ScreenshotGeometry.pixelAligned(CGRect(x: 10.2, y: 5.7, width: 20.3, height: 10.1), scale: 2)
+        XCTAssertEqual(r.minX, 10.0, accuracy: 1e-9)
+        XCTAssertEqual(r.minY, 5.5, accuracy: 1e-9)
+        XCTAssertEqual(r.maxX, 30.5, accuracy: 1e-9)
+        XCTAssertEqual(r.maxY, 16.0, accuracy: 1e-9)
+    }
+
+    func testPixelRectUsesScaleAndClamps() {
+        let px = ScreenshotGeometry.pixelRect(
+            for: CGRect(x: 10, y: 20, width: 100, height: 50), scale: 2, pixelSize: CGSize(width: 150, height: 200))
+        XCTAssertEqual(px, CGRect(x: 20, y: 40, width: 130, height: 100))
+    }
+
+    func testSecondaryDisplayOriginConversion() {
+        // 副屏在主屏左侧，原点是负数。
+        let origin = CGPoint(x: -1920, y: 100)
+        let global = ScreenshotGeometry.globalPoint(local: CGPoint(x: 30, y: 40), screenOrigin: origin)
+        XCTAssertEqual(global, CGPoint(x: -1890, y: 140))
+        let local = ScreenshotGeometry.localRect(
+            global: CGRect(x: -1900, y: 120, width: 200, height: 100), screenOrigin: origin)
+        XCTAssertEqual(local, CGRect(x: 20, y: 20, width: 200, height: 100))
+    }
+
+    func testAppKitToCGFlip() {
+        // 主屏高 1000，AppKit 里底边 y=0 的 200 高窗口，在 CG 里顶边是 800。
+        let cg = ScreenshotGeometry.cgRect(fromAppKit: CGRect(x: 5, y: 0, width: 100, height: 200), primaryHeight: 1000)
+        XCTAssertEqual(cg, CGRect(x: 5, y: 800, width: 100, height: 200))
+    }
+
+    // MARK: - 选区操作
+
+    func testResizeFlipsAcrossOppositeEdge() {
+        let r = ScreenshotGeometry.resize(
+            CGRect(x: 100, y: 100, width: 50, height: 50), handle: .right, to: CGPoint(x: 60, y: 120))
+        XCTAssertEqual(r.minX, 60)
+        XCTAssertEqual(r.maxX, 100)
+        XCTAssertEqual(r.height, 50)
+    }
+
+    func testResizeKeepsMinimumSize() {
+        let r = ScreenshotGeometry.resize(
+            CGRect(x: 100, y: 100, width: 50, height: 50), handle: .bottomRight, to: CGPoint(x: 101, y: 101))
+        XCTAssertGreaterThanOrEqual(r.width, 8)
+        XCTAssertGreaterThanOrEqual(r.height, 8)
+    }
+
+    func testMoveStaysInsideBounds() {
+        let bounds = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let r = ScreenshotGeometry.move(
+            CGRect(x: 150, y: 80, width: 40, height: 40), by: CGVector(dx: 100, dy: 100), within: bounds)
+        XCTAssertEqual(r, CGRect(x: 160, y: 60, width: 40, height: 40))
+    }
+
+    func testHandleHitTest() {
+        let rect = CGRect(x: 10, y: 10, width: 100, height: 60)
+        XCTAssertEqual(ScreenshotGeometry.handle(at: CGPoint(x: 11, y: 9), in: rect), .topLeft)
+        XCTAssertEqual(ScreenshotGeometry.handle(at: CGPoint(x: 110, y: 40), in: rect), .right)
+        XCTAssertNil(ScreenshotGeometry.handle(at: CGPoint(x: 60, y: 40), in: rect))
+    }
+
+    func testToolbarPlacement() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        let size = CGSize(width: 400, height: 36)
+        // 下方放得下：在选区下面右对齐。
+        var o = ScreenshotGeometry.toolbarOrigin(selection: CGRect(x: 500, y: 100, width: 300, height: 200), size: size, in: bounds)
+        XCTAssertEqual(o.y, 308)
+        XCTAssertEqual(o.x, 400)
+        // 下方放不下：放上方。
+        o = ScreenshotGeometry.toolbarOrigin(selection: CGRect(x: 500, y: 300, width: 300, height: 290), size: size, in: bounds)
+        XCTAssertEqual(o.y, 300 - 8 - 36)
+        // 全屏：放选区内底部，并在屏幕内。
+        o = ScreenshotGeometry.toolbarOrigin(selection: bounds, size: size, in: bounds)
+        XCTAssertLessThanOrEqual(o.y + size.height, bounds.maxY)
+        XCTAssertGreaterThanOrEqual(o.x, 0)
+    }
+
+    // MARK: - 窗口命中
+
+    func testWindowHitPicksFrontmostAndFilters() {
+        let me: Int32 = 100
+        let windows = [
+            ScreenshotWindowInfo(windowID: 1, ownerPID: me, bounds: CGRect(x: 0, y: 0, width: 500, height: 500), layer: 0, alpha: 1),
+            ScreenshotWindowInfo(windowID: 2, ownerPID: 7, bounds: CGRect(x: 0, y: 0, width: 500, height: 30), layer: 25, alpha: 1),
+            ScreenshotWindowInfo(windowID: 3, ownerPID: 7, bounds: CGRect(x: 0, y: 0, width: 500, height: 500), layer: 0, alpha: 0),
+            ScreenshotWindowInfo(windowID: 4, ownerPID: 8, bounds: CGRect(x: 50, y: 50, width: 300, height: 300), layer: 0, alpha: 1),
+            ScreenshotWindowInfo(windowID: 5, ownerPID: 9, bounds: CGRect(x: 0, y: 0, width: 600, height: 600), layer: 0, alpha: 1),
+        ]
+        XCTAssertEqual(ScreenshotWindowInfo.hit(windows, at: CGPoint(x: 100, y: 100), excludingPID: me)?.windowID, 4)
+        XCTAssertEqual(ScreenshotWindowInfo.hit(windows, at: CGPoint(x: 10, y: 10), excludingPID: me)?.windowID, 5)
+        XCTAssertNil(ScreenshotWindowInfo.hit(windows, at: CGPoint(x: 700, y: 700), excludingPID: me))
+    }
+
+    // MARK: - 标注撤销栈
+
+    func testUndoRedoStack() {
+        var doc = AnnotationDocument()
+        XCTAssertFalse(doc.canUndo)
+        let a = RectAnnotation(style: AnnotationStyle(), rect: CGRect(x: 0, y: 0, width: 10, height: 10))
+        let b = ArrowAnnotation(style: AnnotationStyle(), start: .zero, end: CGPoint(x: 20, y: 20))
+        doc.add(a)
+        doc.add(b)
+        XCTAssertEqual(doc.items.count, 2)
+        doc.undo()
+        XCTAssertEqual(doc.items.count, 1)
+        XCTAssertTrue(doc.canRedo)
+        doc.redo()
+        XCTAssertEqual(doc.items.count, 2)
+        doc.undo()
+        // 新提交清空重做栈。
+        doc.add(RectAnnotation(style: AnnotationStyle(), rect: .zero))
+        XCTAssertFalse(doc.canRedo)
+        XCTAssertEqual(doc.items.count, 2)
+    }
+
+    func testMoveAndRemoveAreUndoable() {
+        var doc = AnnotationDocument()
+        let a = RectAnnotation(style: AnnotationStyle(), rect: CGRect(x: 0, y: 0, width: 10, height: 10))
+        doc.add(a)
+        doc.replace(id: a.id, with: a.translated(by: CGVector(dx: 5, dy: 5)))
+        XCTAssertEqual(doc.items[0].bounds.minX, a.bounds.minX + 5, accuracy: 1e-9)
+        doc.remove(id: a.id)
+        XCTAssertTrue(doc.items.isEmpty)
+        doc.undo()
+        doc.undo()
+        XCTAssertEqual(doc.items[0].bounds, a.bounds)
+    }
+
+    func testNumberAutoIncrement() {
+        var doc = AnnotationDocument()
+        XCTAssertEqual(doc.nextNumber, 1)
+        doc.add(NumberAnnotation(style: AnnotationStyle(), center: .zero, number: 1))
+        doc.add(NumberAnnotation(style: AnnotationStyle(), center: .zero, number: 2))
+        XCTAssertEqual(doc.nextNumber, 3)
+    }
+
+    func testHitTests() {
+        let style = AnnotationStyle()
+        let rect = RectAnnotation(style: style, rect: CGRect(x: 10, y: 10, width: 100, height: 60))
+        XCTAssertTrue(rect.hitTest(CGPoint(x: 10, y: 40), tolerance: 6))
+        XCTAssertFalse(rect.hitTest(CGPoint(x: 60, y: 40), tolerance: 6))
+        let arrow = ArrowAnnotation(style: style, start: .zero, end: CGPoint(x: 100, y: 0))
+        XCTAssertTrue(arrow.hitTest(CGPoint(x: 50, y: 4), tolerance: 6))
+        XCTAssertFalse(arrow.hitTest(CGPoint(x: 50, y: 30), tolerance: 6))
+        let mosaic = MosaicAnnotation(style: style, rect: CGRect(x: 0, y: 0, width: 50, height: 50))
+        XCTAssertTrue(mosaic.hitTest(CGPoint(x: 25, y: 25), tolerance: 6))
+        let number = NumberAnnotation(style: style, center: CGPoint(x: 100, y: 100), number: 1)
+        XCTAssertTrue(number.hitTest(CGPoint(x: 105, y: 100), tolerance: 6))
+    }
+
+    func testTopmostHitPrefersLastDrawn() {
+        var doc = AnnotationDocument()
+        let bottom = MosaicAnnotation(style: AnnotationStyle(), rect: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let top = MosaicAnnotation(style: AnnotationStyle(), rect: CGRect(x: 0, y: 0, width: 100, height: 100))
+        doc.add(bottom)
+        doc.add(top)
+        XCTAssertEqual(doc.topmostHit(at: CGPoint(x: 50, y: 50))?.id, top.id)
+    }
+
+    // MARK: - 导出渲染
+
+    private func solidImage(width: Int, height: Int, gray: UInt8) -> CGImage {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = AnnotationBase.makeContext(width: width, height: height, space: space)!
+        ctx.setFillColor(CGColor(srgbRed: CGFloat(gray) / 255, green: CGFloat(gray) / 255, blue: CGFloat(gray) / 255, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return ctx.makeImage()!
+    }
+
+    /// 读取 (x, y)（原点左上）处的 RGBA。
+    private func pixel(_ image: CGImage, x: Int, y: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        var data = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(
+            data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(image, in: CGRect(x: -x, y: -(image.height - 1 - y), width: image.width, height: image.height))
+        return (data[0], data[1], data[2])
+    }
+
+    func testRenderKeepsPixelSizeAndDrawsAnnotationAtScale() throws {
+        // 200×100 像素、scale 2 → 逻辑 100×50。在逻辑 (10,10)-(30,30) 画红色实心马赛克以外的矩形线。
+        let base = AnnotationBase(image: solidImage(width: 200, height: 100, gray: 255), scale: 2)
+        XCTAssertEqual(base.logicalSize, CGSize(width: 100, height: 50))
+        var style = AnnotationStyle()
+        style.color = .red
+        style.level = 2  // 线宽 6
+        let rect = RectAnnotation(style: style, rect: CGRect(x: 10, y: 10, width: 20, height: 20))
+        let out = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: [rect]))
+        XCTAssertEqual(out.width, 200)
+        XCTAssertEqual(out.height, 100)
+        // 矩形左边线中心在逻辑 x=10 → 像素 x=20，y=20 逻辑 → 像素 40..
+        let onLine = pixel(out, x: 20, y: 50)
+        XCTAssertGreaterThan(onLine.r, 200)
+        XCTAssertLessThan(onLine.g, 100)
+        // 矩形内部和外部仍是白色。
+        let inside = pixel(out, x: 40, y: 50)
+        XCTAssertEqual(inside.g, 255)
+        let outside = pixel(out, x: 150, y: 80)
+        XCTAssertEqual(outside.g, 255)
+    }
+
+    func testRenderPlacesAnnotationsOrientedTopLeft() throws {
+        // 上半白、下半黑；在上半（y 小）画实心序号，确认没有上下颠倒。
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = try XCTUnwrap(AnnotationBase.makeContext(width: 100, height: 100, space: space))
+        ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 50, width: 100, height: 50))  // 位图坐标 y 向上：这是上半
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 50))
+        let img = try XCTUnwrap(ctx.makeImage())
+        let base = AnnotationBase(image: img, scale: 1)
+        let out = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: []))
+        XCTAssertEqual(pixel(out, x: 50, y: 10).r, 255)
+        XCTAssertEqual(pixel(out, x: 50, y: 90).r, 0)
+        let marker = NumberAnnotation(style: AnnotationStyle(), center: CGPoint(x: 80, y: 20), number: 1)
+        let withMarker = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: [marker]))
+        let p = pixel(withMarker, x: 72, y: 20)  // 圆内、数字外
+        XCTAssertGreaterThan(p.r, 200)
+        XCTAssertLessThan(p.g, 100)
+    }
+
+    func testMosaicChangesPixelsInsideOnly() throws {
+        // 左半黑右半白的条纹图，马赛克块覆盖后内部应变成块均值（不再是纯黑/白交替）。
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = try XCTUnwrap(AnnotationBase.makeContext(width: 64, height: 64, space: space))
+        for i in 0..<64 where i % 2 == 0 {
+            ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            ctx.fill(CGRect(x: i, y: 0, width: 1, height: 64))
+            ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+            ctx.fill(CGRect(x: i + 1, y: 0, width: 1, height: 64))
+        }
+        let base = AnnotationBase(image: try XCTUnwrap(ctx.makeImage()), scale: 1)
+        let before = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: []))
+        let mosaic = MosaicAnnotation(style: AnnotationStyle(color: .red, level: 0), rect: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let after = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: [mosaic]))
+        let b = pixel(before, x: 4, y: 4), a = pixel(after, x: 4, y: 4)
+        XCTAssertNotEqual(b.r, a.r)
+        XCTAssertEqual(pixel(before, x: 50, y: 50).r, pixel(after, x: 50, y: 50).r)
+    }
+
+    func testPNGDataIsValidAndCarriesDPI() throws {
+        let img = solidImage(width: 20, height: 10, gray: 128)
+        let data = try XCTUnwrap(ScreenshotRenderer.pngData(img, scale: 2))
+        XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+        let rep = try XCTUnwrap(NSBitmapImageRep(data: data))
+        XCTAssertEqual(rep.pixelsWide, 20)
+        XCTAssertEqual(rep.size.width, 10, accuracy: 0.01)
+    }
+
+    // MARK: - 设置
+
+    private func makeDefaults() throws -> (UserDefaults, String) {
+        let name = "cc.yuntianyou.peek.tests.shot-\(UUID().uuidString)"
+        return (try XCTUnwrap(UserDefaults(suiteName: name)), name)
+    }
+
+    func testModuleDefaultsToOffForOldData() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        // 模拟旧版本数据：只有别的键。
+        defaults.set(5, forKey: SettingsStore.refreshIntervalKey)
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertFalse(store.isModuleEnabled("screenshot"))
+        XCTAssertEqual(store.screenshotHotKey, .screenshotDefault)
+        XCTAssertNil(store.screenshotSaveDirectoryPath)
+        store.setModule("screenshot", enabled: true)
+        XCTAssertTrue(store.isModuleEnabled("screenshot"))
+        XCTAssertFalse(store.isModuleEnabled("other"))
+    }
+
+    func testHotKeyPersistsAndRejectsInvalid() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = SettingsStore(defaults: defaults)
+        let combo = KeyCombo(keyCode: 0x14, modifiers: KeyCombo.screenshotDefault.modifiers)
+        store.screenshotHotKey = combo
+        XCTAssertEqual(store.screenshotHotKey, combo)
+        // 不含 ⌘⌃⌥ 的无效组合不写入。
+        store.screenshotHotKey = KeyCombo(keyCode: 0x14, modifiers: 512)
+        XCTAssertEqual(store.screenshotHotKey, combo)
+        // 存储里的无效值回退默认。
+        defaults.set(0, forKey: SettingsStore.screenshotHotKeyModifiersKey)
+        XCTAssertEqual(store.screenshotHotKey, .screenshotDefault)
+    }
+
+    func testDefaultHotKeyDisplay() {
+        XCTAssertEqual(KeyCombo.screenshotDefault.displayString, "⇧⌘2")
+        XCTAssertTrue(KeyCombo.screenshotDefault.isValid)
+    }
+
+    func testSaveDirectoryFallsBackToDesktop() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = SettingsStore(defaults: defaults)
+        let desktop = store.screenshotSaveDirectory()
+        XCTAssertEqual(desktop.lastPathComponent, "Desktop")
+        store.screenshotSaveDirectoryPath = "/definitely/not/here"
+        XCTAssertEqual(store.screenshotSaveDirectory(), desktop)
+        store.screenshotSaveDirectoryPath = NSTemporaryDirectory()
+        XCTAssertEqual(
+            store.screenshotSaveDirectory().standardizedFileURL.path,
+            URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.path)
+    }
+}

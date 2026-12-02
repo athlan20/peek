@@ -21,8 +21,18 @@ final class SettingsModel {
     /// 注册或注销失败，开关下方显示一行说明。
     private(set) var launchAtLoginFailed = false
 
+    /// 功能模块：截图。
+    /// 读 `FeatureModules`，面板底栏切换后这里也会更新。
+    var screenshotEnabled: Bool { FeatureModules.shared.isEnabled(ScreenshotModule.moduleID) }
+    private(set) var screenshotHotKey: KeyCombo
+    private(set) var screenshotSaveDirectoryPath: String?
+    /// 上一次改快捷键因被占用失败了，设置里显示一行说明。
+    private(set) var screenshotHotKeyConflict = false
+
     init(store: SettingsStore = SettingsStore()) {
         self.store = store
+        self.screenshotHotKey = store.screenshotHotKey
+        self.screenshotSaveDirectoryPath = store.screenshotSaveDirectoryPath
         self.whitelist = store.whitelist
         self.projectRoots = store.projectRoots
         self.refreshInterval = store.refreshInterval
@@ -94,6 +104,42 @@ final class SettingsModel {
         // 开关状态始终跟着系统走；和用户点的目标不一致（失败、待用户确认）就提示。
         launchAtLogin = SMAppService.mainApp.status == .enabled
         if launchAtLogin != enabled { launchAtLoginFailed = true }
+    }
+
+    // MARK: - 功能模块：截图
+
+    func setScreenshotEnabled(_ enabled: Bool) {
+        FeatureModules.shared.setEnabled(ScreenshotModule.moduleID, enabled)
+        screenshotHotKeyConflict = enabled && !ScreenshotModule.shared.hotKeyRegistered
+    }
+
+    func setScreenshotHotKey(_ combo: KeyCombo) {
+        guard combo.isValid else { return }
+        screenshotHotKeyConflict = !ScreenshotModule.shared.rebindHotKey(combo)
+        screenshotHotKey = store.screenshotHotKey
+    }
+
+    func chooseScreenshotDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = L10n.text("Choose")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        store.screenshotSaveDirectoryPath = url.path
+        screenshotSaveDirectoryPath = store.screenshotSaveDirectoryPath
+    }
+
+    func resetScreenshotDirectory() {
+        store.screenshotSaveDirectoryPath = nil
+        screenshotSaveDirectoryPath = nil
+    }
+
+    /// 给界面显示的保存位置。
+    var screenshotSaveDirectoryTitle: String {
+        guard let path = screenshotSaveDirectoryPath else { return L10n.text("Desktop") }
+        return (path as NSString).abbreviatingWithTildeInPath
     }
 
     // MARK: - 选择文件
