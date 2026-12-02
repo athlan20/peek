@@ -1761,6 +1761,22 @@
         }
       }
     },
+    "Dismiss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
     "Documents": {
       "localizations": {
         "en": {
@@ -2285,6 +2301,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "健康度 %@"
+          }
+        }
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起"
           }
         }
       }
@@ -4865,6 +4897,38 @@
         }
       }
     },
+    "See all %lld changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See all %lld changes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看全部 %lld 项更新"
+          }
+        }
+      }
+    },
+    "See what's new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what's new"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看更新内容"
+          }
+        }
+      }
+    },
     "Select a port, or double-click to open in browser": {
       "localizations": {
         "en": {
@@ -5921,6 +5985,22 @@
         }
       }
     },
+    "Updated to v%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated to v%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新到 v%@"
+          }
+        }
+      }
+    },
     "Use Desktop": {
       "localizations": {
         "en": {
@@ -6093,6 +6173,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "欢迎使用 Peek"
+          }
+        }
+      }
+    },
+    "What's new": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's new"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新了什么"
           }
         }
       }
