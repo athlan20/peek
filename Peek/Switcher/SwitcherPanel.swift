@@ -13,6 +13,12 @@ final class SwitcherViewModel {
     /// 一行最多放几个。
     let columns: Int
     var onClick: ((Int) -> Void)?
+    /// 窗口信息和展开状态。
+    var windows = SwitcherWindowState<WindowRef>()
+    /// 点左下角数字角标：应用序号。
+    var onClickBadge: ((Int) -> Void)?
+    /// 点展开列表里的一行。
+    var onClickWindow: ((Int) -> Void)?
 
     init(selection: SwitcherSelection, icons: [Int32: NSImage], columns: Int) {
         self.selection = selection
@@ -67,6 +73,19 @@ final class SwitcherPanel {
         self.panel = panel
     }
 
+    /// 展开或收起后按内容重新定尺寸：上沿和水平中心不动，向下长。
+    func refit() {
+        DispatchQueue.main.async { [weak self] in
+            guard let panel = self?.panel, let host = panel.contentView else { return }
+            host.layoutSubtreeIfNeeded()
+            let size = host.fittingSize
+            let old = panel.frame
+            let frame = CGRect(
+                x: old.midX - size.width / 2, y: old.maxY - size.height, width: size.width, height: size.height)
+            panel.setFrame(frame, display: true)
+        }
+    }
+
     func close() {
         panel?.orderOut(nil)
         panel?.contentView = nil
@@ -92,11 +111,12 @@ private struct SwitcherView: View {
             ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 0) {
                     ForEach(row, id: \.entry.id) { item in
-                        cell(item.entry, selected: item.offset == model.selection.index)
+                        cell(item.entry, index: item.offset, selected: item.offset == model.selection.index)
                             .onTapGesture { model.onClick?(item.offset) }
                     }
                 }
             }
+            windowList
         }
         .padding(14)
         .background(
@@ -128,7 +148,76 @@ private struct SwitcherView: View {
         }
     }
 
-    private func cell(_ entry: SwitcherEntry, selected: Bool) -> some View {
+    /// 图标左下角的窗口数角标，和右下角字母角标对称。点它展开窗口列表。
+    @ViewBuilder
+    private func windowCountBadge(for entry: SwitcherEntry, index: Int, selected: Bool) -> some View {
+        if let text = model.windows.badge(for: entry.id) {
+            Text(text)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(selected ? Color.white : PanelPalette.textSecondary)
+                .frame(minWidth: 18, minHeight: 18)
+                .padding(.horizontal, text.count > 2 ? 3 : 0)
+                .background(Capsule().fill(selected ? accent : PanelPalette.overlayBackground))
+                .overlay(Capsule().strokeBorder(selected ? Color.clear : PanelPalette.divider, lineWidth: 1))
+                .offset(x: -4, y: 4)
+                .onTapGesture { model.onClickBadge?(index) }
+        }
+    }
+
+    /// 展开的窗口列表：每行彩色圆点、标题，最小化的行尾标注。
+    @ViewBuilder
+    private var windowList: some View {
+        if let expansion = model.windows.expansion {
+            let rowHeight: CGFloat = 26
+            let visible = CGFloat(min(expansion.items.count, 8))
+            VStack(spacing: 0) {
+                Rectangle().fill(PanelPalette.divider).frame(height: 1).padding(.vertical, 6)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(expansion.items.enumerated()), id: \.offset) { offset, item in
+                                windowRow(item, number: offset + 1, selected: offset == expansion.index, height: rowHeight)
+                                    .id(offset)
+                                    .onTapGesture { model.onClickWindow?(offset) }
+                            }
+                        }
+                    }
+                    .frame(height: visible * rowHeight)
+                    .onChange(of: expansion.index) { proxy.scrollTo(expansion.index) }
+                }
+            }
+            .frame(width: 300)
+        }
+    }
+
+    private func windowRow(_ item: SwitcherWindowItem, number: Int, selected: Bool, height: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            Text(String(number))
+                .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
+                .foregroundStyle(selected ? accent : PanelPalette.textMuted)
+                .frame(width: 18, alignment: .trailing)
+            Text(item.title)
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? accent : PanelPalette.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 4)
+            if item.isMinimized {
+                Text(L10n.text("Minimized"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(PanelPalette.textMuted)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: height)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(selected ? accent.opacity(0.16) : Color.clear)
+        )
+        .contentShape(Rectangle())
+    }
+
+    private func cell(_ entry: SwitcherEntry, index: Int, selected: Bool) -> some View {
         VStack(spacing: 5) {
             Group {
                 if let icon = model.icons[entry.id] {
@@ -139,6 +228,7 @@ private struct SwitcherView: View {
             }
             .frame(width: 52, height: 52)
             .overlay(alignment: .bottomTrailing) { letterBadge(entry.letter, selected: selected) }
+            .overlay(alignment: .bottomLeading) { windowCountBadge(for: entry, index: index, selected: selected) }
 
             Text(entry.name)
                 .font(.system(size: 11, weight: selected ? .semibold : .regular))
