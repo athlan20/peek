@@ -48,6 +48,20 @@
   <img src="screenshots/app.png" width="820" alt="Peek 应用卸载方块视图" />
 </div>
 
+### 截图与标注
+框选区域或点选窗口，就地标注后复制或另存：
+
+<div align="center">
+  <img src="screenshots/screenshot.jpg" width="820" alt="Peek 截图与标注" />
+</div>
+
+### 应用切换
+替代 ⌘-Tab，按首字母（支持拼音）跳转，左下角显示窗口数，数字键直接选窗口：
+
+<div align="center">
+  <img src="screenshots/switcher.jpg" width="820" alt="Peek 应用切换与窗口列表" />
+</div>
+
 ---
 
 ## 核心特性

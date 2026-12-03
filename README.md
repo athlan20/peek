@@ -48,6 +48,20 @@ Treemap & list view of installed applications color-coded by last-used recency, 
   <img src="screenshots/app.png" width="820" alt="Peek App Uninstaller Treemap" />
 </div>
 
+### Screenshots & Annotation
+Select a region or click a window, annotate in place, then copy or save:
+
+<div align="center">
+  <img src="screenshots/screenshot.jpg" width="820" alt="Peek screenshot and annotation" />
+</div>
+
+### App Switcher
+Replaces ⌘-Tab: jump by first letter (with Pinyin), see window counts at the bottom-left, and pick a window with number keys:
+
+<div align="center">
+  <img src="screenshots/switcher.jpg" width="820" alt="Peek app switcher with window list" />
+</div>
+
 ---
 
 ## Key Features
