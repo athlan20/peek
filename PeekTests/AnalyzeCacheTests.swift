@@ -212,4 +212,20 @@ final class AnalyzeCacheTests: XCTestCase {
         // 默认不留。
         XCTAssertTrue(AnalyzeScanner.scan(root: root).descendantListings.isEmpty)
     }
+
+    func testScanRetainEvictsDeeperListingsFirstWhenOverLimit() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("peek-retain-limit-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inner = root.appendingPathComponent("big/inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 300_000).write(to: inner.appendingPathComponent("a.bin"))
+        try Data(repeating: 1, count: 200_000).write(to: root.appendingPathComponent("big/b.bin"))
+
+        // big/inner（1 条）先量完；big（2 条）放不下时腾掉更深的 inner。
+        let result = AnalyzeScanner.scan(root: root, retainThreshold: 100_000, retainLimit: 2)
+        let bigDir = root.appendingPathComponent("big", isDirectory: true)
+        XCTAssertEqual(result.descendantListings[AnalyzeCache.key(bigDir)]?.count, 2)
+        XCTAssertNil(result.descendantListings[AnalyzeCache.key(inner)])
+    }
 }
