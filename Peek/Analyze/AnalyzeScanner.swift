@@ -36,6 +36,9 @@ struct AnalyzeScanResult: Sendable {
     var wasCancelled = false
     /// 取消时扫到的位置，交给下一次 `scan(resume:)` 接着扫。
     var checkpoint: AnalyzeScanCheckpoint?
+    /// 扫描途中顺手留下的下级目录列表（键是标准化路径）：只含量完、大小达到
+    /// `AnalyzeScanner.retainThreshold` 的目录，进入这些子目录时直接用，不用重扫。不进磁盘缓存。
+    var descendantListings: [String: [AnalyzeItem]] = [:]
 }
 
 /// 扫到一半停下时的位置，可以存盘，下次接着扫。
@@ -70,6 +73,10 @@ enum AnalyzeScanner {
     static let largeFileThreshold: UInt64 = 100 * 1024 * 1024
     /// 大文件列表最多显示的条数。
     static let maxLargeFiles = 50
+    /// 下级目录的列表只留大小达到这个值的目录，小目录进入时重扫很快。
+    static let retainThreshold: UInt64 = 20 * 1024 * 1024
+    /// 一次扫描最多留多少个下级条目，防止上百万文件的扫描占太多内存。
+    static let maxRetainedItems = 200_000
     /// 旧下载的年龄下限。
     static let oldDownloadAge: TimeInterval = 90 * 24 * 60 * 60
 
@@ -100,10 +107,12 @@ enum AnalyzeScanner {
     static func scan(
         root: URL,
         resume: AnalyzeScanCheckpoint? = nil,
+        retainThreshold: UInt64? = nil,
         progress: (@Sendable (AnalyzeScanProgress) -> Void)? = nil,
         isCancelled: @escaping @Sendable () -> Bool = { false }
     ) -> AnalyzeScanResult {
         var walker = Walker(collectLargeFiles: true, progress: progress, isCancelled: isCancelled)
+        walker.retainThreshold = retainThreshold
         var result = AnalyzeScanResult()
 
         guard let entries = walker.list(root) else {
@@ -184,6 +193,7 @@ enum AnalyzeScanner {
                 .sorted { $0.size == $1.size ? $0.name < $1.name : $0.size > $1.size }
                 .prefix(maxLargeFiles))
         result.wasCancelled = walker.cancelled
+        result.descendantListings = walker.retained
         return result
     }
 
@@ -245,6 +255,11 @@ private struct Walker {
     private var visited: Set<Data> = []
     private(set) var largeFiles: [AnalyzeItem] = []
     private(set) var cancelled = false
+
+    /// 留下大目录的子项列表，供进入子目录时直接用。
+    var retainThreshold: UInt64?
+    private(set) var retained: [String: [AnalyzeItem]] = [:]
+    private var retainedCount = 0
 
     /// 给进度附上当前目录子项的中途快照，参数是到目前为止量到的总字节数。
     var snapshot: ((UInt64) -> [AnalyzeItem])?
@@ -316,6 +331,10 @@ private struct Walker {
                 path: url.path, doneNames: previous?.doneNames ?? [], doneBytes: total))
             let index = frames.count - 1
             defer { frames.removeLast() }
+            // 接着上次扫的目录子项不全，不留。
+            let retainThreshold = retainThreshold
+            let collecting = retainThreshold != nil && previous == nil
+            var childItems: [AnalyzeItem] = []
             for (childURL, childValues) in entries {
                 if cancelled { break }
                 let name = childURL.lastPathComponent
@@ -326,6 +345,20 @@ private struct Walker {
                 if child.accessible { total += child.bytes }
                 frames[index].doneNames.append(name)
                 frames[index].doneBytes = total
+                if collecting, !child.skipped {
+                    let isDirectory = childValues.isDirectory == true && childValues.isSymbolicLink != true
+                    childItems.append(AnalyzeItem(
+                        url: childURL, name: name, isDirectory: isDirectory,
+                        size: child.bytes, isInaccessible: !child.accessible))
+                }
+            }
+            if collecting, !cancelled, let retainThreshold, total >= retainThreshold,
+                retainedCount + childItems.count <= AnalyzeScanner.maxRetainedItems {
+                childItems.sort { lhs, rhs in
+                    lhs.size == rhs.size ? lhs.name < rhs.name : lhs.size > rhs.size
+                }
+                retainedCount += childItems.count
+                retained[url.standardizedFileURL.path] = childItems
             }
             return Measurement(bytes: total, accessible: !cancelled)
         }

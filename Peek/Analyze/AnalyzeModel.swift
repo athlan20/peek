@@ -65,6 +65,8 @@ final class AnalyzeModel {
 
     /// 上次的扫描结果（含重启前的、扫到一半的），再打开时直接用，点刷新才重扫。不参与界面观察。
     @ObservationIgnored private var cache: AnalyzeCache
+    /// 上级扫描时顺手留下的下级目录列表（只在内存里）。进入子目录先用它，不重扫。
+    @ObservationIgnored private var retained: [String: AnalyzeCache.Listing] = [:]
     @ObservationIgnored private let cacheURL: URL
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private let probeFullDiskAccess: @Sendable () -> Bool
@@ -271,7 +273,12 @@ final class AnalyzeModel {
     }
 
     private func cachedListing(for url: URL) -> Listing? {
-        guard let cached = cache.listing(for: url) else { return nil }
+        var best = cache.listing(for: url)
+        if url.isFileURL, let kept = retained[AnalyzeCache.key(url)],
+            best == nil || kept.scannedAt > best!.scannedAt {
+            best = kept
+        }
+        guard let cached = best else { return nil }
         var listing = Listing(
             url: url, items: cached.items, totalBytes: cached.totalBytes,
             rootInaccessible: cached.rootInaccessible)
@@ -425,7 +432,7 @@ final class AnalyzeModel {
             if case .directory(let checkpoint)? = listing.checkpoint { resume = checkpoint }
             work = Task.detached(priority: .userInitiated) {
                 .directory(AnalyzeScanner.scan(
-                    root: url, resume: resume, progress: progressHandler, isCancelled: shouldStop))
+                    root: url, resume: resume, retainThreshold: AnalyzeScanner.retainThreshold, progress: progressHandler, isCancelled: shouldStop))
             }
         }
         // 强引用 self：窗口关了也要等扫描停稳，把检查点存下来。
@@ -480,6 +487,17 @@ final class AnalyzeModel {
                         rootInaccessible: false, scannedAt: now, checkpoint: checkpoint),
                     for: url)
             } else {
+                // 这一层重扫了：它下面旧的留存作废，换成这次扫到的。
+                let key = AnalyzeCache.key(url)
+                let prefix = key.hasSuffix("/") ? key : key + "/"
+                for existing in Array(retained.keys) where existing == key || existing.hasPrefix(prefix) {
+                    retained[existing] = nil
+                }
+                for (path, items) in result.descendantListings {
+                    retained[path] = AnalyzeCache.Listing(
+                        items: items, totalBytes: items.reduce(UInt64(0)) { $0 &+ $1.size },
+                        rootInaccessible: false, scannedAt: now)
+                }
                 update { listing in
                     listing.items = result.items
                     listing.totalBytes = result.totalBytes
@@ -756,6 +774,7 @@ final class AnalyzeModel {
         }
         // 缓存里的也改掉，免得下次打开又看到已经删掉的东西。
         cache.forget(item)
+        AnalyzeCache.forget(item, in: &retained)
         if var agents = cache.agents {
             _ = prune(&agents.agents)
             for key in agents.paths.keys { _ = prune(&agents.paths[key, default: []]) }
