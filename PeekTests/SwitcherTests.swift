@@ -256,117 +256,50 @@ final class SwitcherTests: XCTestCase {
         WindowDescriptor(key: key, title: title, isMinimized: min, isFullScreen: full)
     }
 
-    private func build(_ keys: [Int], _ allocator: inout WindowColorAllocator<Int>) -> [WindowItem<Int>] {
-        WindowListBuilder.build(keys.map { desc($0) }, allocator: &allocator) { "Win \($0)" }
-    }
-
     func testBuilderFallbackTitleUsesOrdinal() {
-        var alloc = WindowColorAllocator<Int>()
-        let items = WindowListBuilder.build(
-            [desc(1, "Inbox"), desc(2, "  "), desc(3, "")], allocator: &alloc) { "Win \($0)" }
+        let items = WindowListBuilder.build([desc(1, "Inbox"), desc(2, "  "), desc(3, "")]) { "Win \($0)" }
         XCTAssertEqual(items.map(\.title), ["Inbox", "Win 2", "Win 3"])
     }
 
     func testBuilderKeepsFlags() {
-        var alloc = WindowColorAllocator<Int>()
-        let items = WindowListBuilder.build(
-            [desc(1, min: true), desc(2, full: true)], allocator: &alloc) { "\($0)" }
+        let items = WindowListBuilder.build([desc(1, min: true), desc(2, full: true)]) { "\($0)" }
         XCTAssertTrue(items[0].isMinimized)
         XCTAssertTrue(items[1].isFullScreen)
     }
 
-    // MARK: - 颜色编号
+    // MARK: - 数字角标
 
-    func testColorsAssignedInOrderOfFirstSight() {
-        var alloc = WindowColorAllocator<Int>()
-        XCTAssertEqual(alloc.assign([10, 20, 30]), [0, 1, 2])
+    func testBadgeHiddenBelowTwoWindows() {
+        XCTAssertNil(WindowBadge.text(count: 0))
+        XCTAssertNil(WindowBadge.text(count: 1))
+        XCTAssertEqual(WindowBadge.text(count: 2), "2")
+        XCTAssertEqual(WindowBadge.text(count: 99), "99")
+        XCTAssertEqual(WindowBadge.text(count: 100), "99+")
+        XCTAssertEqual(WindowBadge.text(count: 1000), "99+")
     }
 
-    func testColorsStableWhenOrderChanges() {
-        var alloc = WindowColorAllocator<Int>()
-        _ = alloc.assign([10, 20, 30])
-        XCTAssertEqual(alloc.assign([30, 10, 20]), [2, 0, 1])
+    func testBadgeFromState() {
+        var state = SwitcherWindowState<Int>()
+        XCTAssertNil(state.badge(for: 1))  // 数据还没回来
+        state.update(pid: 1, items: items([1]))
+        XCTAssertNil(state.badge(for: 1))
+        state.update(pid: 1, items: items([1, 2, 3]))
+        XCTAssertEqual(state.badge(for: 1), "3")
     }
 
-    func testClosedWindowColorIsRecycled() {
-        var alloc = WindowColorAllocator<Int>()
-        _ = alloc.assign([10, 20, 30])
-        XCTAssertEqual(alloc.assign([10, 30]), [0, 2])
-        // 新窗口取最小的空闲编号 1。
-        XCTAssertEqual(alloc.assign([10, 30, 40]), [0, 2, 1])
-    }
-
-    func testColorsWrapBeyondPalette() {
-        var alloc = WindowColorAllocator<Int>()
-        let colors = alloc.assign(Array(0..<10))
-        XCTAssertEqual(Array(colors.prefix(8)), Array(0..<8))
-        XCTAssertTrue(colors.allSatisfy { $0 >= 0 && $0 < WindowPalette.count })
-        // 已有窗口的颜色不变。
-        XCTAssertEqual(Array(alloc.assign(Array(0..<10)).prefix(8)), Array(0..<8))
-    }
-
-    // MARK: - 圆点
-
-    func testNoDotsForZeroOrOneWindow() {
-        var alloc = WindowColorAllocator<Int>()
-        XCTAssertNil(WindowDotSummary.make(build([], &alloc)))
-        XCTAssertNil(WindowDotSummary.make(build([1], &alloc)))
-    }
-
-    func testDotsOneForEachWindowUpToEight() {
-        var alloc = WindowColorAllocator<Int>()
-        let three = WindowDotSummary.make(build([1, 2, 3], &alloc))
-        XCTAssertEqual(three?.dots.count, 3)
-        XCTAssertEqual(three?.overflow, 0)
-        var alloc8 = WindowColorAllocator<Int>()
-        let eight = WindowDotSummary.make(build(Array(1...8), &alloc8))
-        XCTAssertEqual(eight?.dots.count, 8)
-        XCTAssertEqual(eight?.overflow, 0)
-        XCTAssertEqual(eight?.slotCount, 8)
-    }
-
-    func testTenWindowsShowSevenDotsAndPlusThree() {
-        var alloc = WindowColorAllocator<Int>()
-        let summary = WindowDotSummary.make(build(Array(1...10), &alloc))
-        XCTAssertEqual(summary?.dots.count, 7)
-        XCTAssertEqual(summary?.overflow, 3)
-        XCTAssertEqual(summary?.slotCount, 8)
-    }
-
-    func testMinimizedDotsAreHollow() {
-        var alloc = WindowColorAllocator<Int>()
-        let items = WindowListBuilder.build(
-            [desc(1), desc(2, min: true), desc(3)], allocator: &alloc) { "\($0)" }
-        let dots = WindowDotSummary.make(items)?.dots.map(\.isMinimized)
-        XCTAssertEqual(dots, [false, true, false])
-    }
-
-    func testArcAvoidsBottomRightBadge() {
-        for slots in 1...8 {
-            for angle in DotArc.angles(slots: slots) {
-                XCTAssertFalse(DotArc.isInGap(angle), "slots \(slots) angle \(angle)")
-            }
-        }
-        XCTAssertTrue(DotArc.isInGap(45))
-        XCTAssertTrue(DotArc.isInGap(20))
-        XCTAssertFalse(DotArc.isInGap(225))
-    }
-
-    func testArcIsCenteredOppositeTheGap() {
-        XCTAssertEqual(DotArc.angles(slots: 1), [225])
-        XCTAssertEqual(DotArc.angles(slots: 2), [205, 245])
-        let eight = DotArc.angles(slots: 8)
-        XCTAssertEqual(eight.count, 8)
-        XCTAssertEqual(eight.first, 85)
-        XCTAssertEqual(eight.last, DotArc.normalized(365))
-        XCTAssertTrue(DotArc.angles(slots: 0).isEmpty)
+    func testNumberKeyCodes() {
+        XCTAssertEqual(WindowBadge.number(forKeyCode: kVK_ANSI_1), 1)
+        XCTAssertEqual(WindowBadge.number(forKeyCode: kVK_ANSI_9), 9)
+        XCTAssertEqual(WindowBadge.number(forKeyCode: kVK_ANSI_Keypad3), 3)
+        XCTAssertNil(WindowBadge.number(forKeyCode: kVK_ANSI_0))
+        XCTAssertNil(WindowBadge.number(forKeyCode: kVK_ANSI_Keypad0))
+        XCTAssertNil(WindowBadge.number(forKeyCode: kVK_ANSI_A))
     }
 
     // MARK: - 展开态
 
     private func items(_ keys: [Int]) -> [WindowItem<Int>] {
-        var alloc = WindowColorAllocator<Int>()
-        return build(keys, &alloc)
+        WindowListBuilder.build(keys.map { desc($0) }) { "Win \($0)" }
     }
 
     func testExpandNeedsTwoWindows() {
@@ -435,7 +368,7 @@ final class SwitcherTests: XCTestCase {
         state.remove(pid: 1)
         XCTAssertFalse(state.isExpanded)
         XCTAssertTrue(state.items(for: 1).isEmpty)
-        XCTAssertNil(state.dots(for: 1))
+        XCTAssertNil(state.badge(for: 1))
     }
 
     func testExplicitSelectAndCollapse() {
@@ -448,6 +381,34 @@ final class SwitcherTests: XCTestCase {
         XCTAssertEqual(state.selectedWindow?.key, 3)
         state.collapse()
         XCTAssertFalse(state.isExpanded)
+    }
+
+    func testSelectNumberExpandsAndSelectsRow() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([10, 20, 30]))
+        XCTAssertTrue(state.selectNumber(2, pid: 1))
+        XCTAssertTrue(state.isExpanded)
+        XCTAssertEqual(state.selectedWindow?.key, 20)
+        // 已展开：直接跳行。
+        XCTAssertTrue(state.selectNumber(3, pid: 1))
+        XCTAssertEqual(state.selectedWindow?.key, 30)
+        XCTAssertTrue(state.selectNumber(1, pid: 1))
+        XCTAssertEqual(state.selectedWindow?.key, 10)
+    }
+
+    func testSelectNumberOutOfRangeSingleWindowOrNoDataDoesNothing() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([10, 20]))
+        state.update(pid: 2, items: items([5]))
+        XCTAssertFalse(state.selectNumber(3, pid: 1))
+        XCTAssertFalse(state.selectNumber(0, pid: 1))
+        XCTAssertFalse(state.isExpanded)
+        XCTAssertFalse(state.selectNumber(1, pid: 2))
+        XCTAssertFalse(state.selectNumber(1, pid: 99))
+        XCTAssertFalse(state.isExpanded)
+        state.selectNumber(2, pid: 1)
+        XCTAssertFalse(state.selectNumber(5, pid: 1))
+        XCTAssertEqual(state.selectedWindow?.key, 20)
     }
 
     // MARK: - 展开延迟设置
@@ -516,6 +477,32 @@ final class SwitcherTests: XCTestCase {
         XCTAssertNil(result.command)
         m.windowsExpanded = false
         XCTAssertEqual(m.handle(down(kVK_Delete, .option)).command, .quit)
+    }
+
+    func testNumberKeysMapInBothStates() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        _ = m.handle(down(kVK_Tab, .option))
+        XCTAssertEqual(m.handle(down(kVK_ANSI_1, .option)), SwitcherKeyResult(swallow: true, command: .number(1)))
+        XCTAssertEqual(m.handle(down(kVK_ANSI_Keypad9, .option)).command, .number(9))
+        m.windowsExpanded = true
+        XCTAssertEqual(m.handle(down(kVK_ANSI_4, .option)).command, .number(4))
+        XCTAssertTrue(m.isActive)
+    }
+
+    func testNumberKeysDoNotRepeatAndZeroIgnored() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        _ = m.handle(down(kVK_Tab, .option))
+        let repeated = m.handle(down(kVK_ANSI_2, .option, repeat: true))
+        XCTAssertTrue(repeated.swallow)
+        XCTAssertNil(repeated.command)
+        let zero = m.handle(down(kVK_ANSI_0, .option))
+        XCTAssertTrue(zero.swallow)
+        XCTAssertNil(zero.command)
+    }
+
+    func testNumberKeyPassesThroughWhenIdle() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        XCTAssertEqual(m.handle(down(kVK_ANSI_1, .option)), SwitcherKeyResult(swallow: false, command: nil))
     }
 
     func testCommitWhileExpandedAndResetClearsExpanded() {

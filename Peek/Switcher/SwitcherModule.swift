@@ -21,7 +21,6 @@ final class SwitcherModule: FeatureModule {
     private let windowService = WindowQueryService()
     /// 按 pid 缓存的上一次窗口结果和颜色编号，呼出时先用缓存画圆点。
     private var windowCache: [Int32: [SwitcherWindowItem]] = [:]
-    private var colorAllocators: [Int32: WindowColorAllocator<WindowRef>] = [:]
     private var expandTimer: Timer?
 
     /// 事件监听是否已经建立（设置页据此区分“已生效”和“等待授权”）。
@@ -63,7 +62,6 @@ final class SwitcherModule: FeatureModule {
         mru.removeAll()
         initialsCache.removeAll()
         windowCache.removeAll()
-        colorAllocators.removeAll()
     }
 
     // MARK: - 设置
@@ -167,7 +165,6 @@ final class SwitcherModule: FeatureModule {
         let pid = app.processIdentifier
         mru.remove(pid)
         windowCache[pid] = nil
-        colorAllocators[pid] = nil
         guard panel.isVisible, let model = panel.model else { return }
         model.windows.remove(pid: pid)
         model.selection.remove(id: pid)
@@ -220,6 +217,14 @@ final class SwitcherModule: FeatureModule {
         case .windowUp:
             panel.model?.windows.windowUp()
             syncExpansion()
+        case .number(let number):
+            guard let model = panel.model, let entry = model.selection.current else { return }
+            cancelAutoExpand()
+            if model.windows.selectNumber(number, pid: entry.id) {
+                syncExpansion()
+            } else {
+                model.shakeTick += 1
+            }
         }
     }
 
@@ -281,11 +286,9 @@ final class SwitcherModule: FeatureModule {
 
     private func windowsFetched(pid: Int32, descriptors: [WindowDescriptor<WindowRef>], name: String) {
         guard running, NSRunningApplication(processIdentifier: pid)?.isTerminated == false else { return }
-        var allocator = colorAllocators[pid] ?? WindowColorAllocator<WindowRef>()
-        let items = WindowListBuilder.build(descriptors, allocator: &allocator) { number in
+        let items = WindowListBuilder.build(descriptors) { number in
             String(format: L10n.text("%@ Window %@"), name, String(number))
         }
-        colorAllocators[pid] = allocator
         windowCache[pid] = items
         guard let model = panel.model else { return }
         model.windows.update(pid: pid, items: items)
@@ -320,7 +323,7 @@ final class SwitcherModule: FeatureModule {
             columns: SwitcherPanel.columns(forScreenWidth: screen.frame.width))
         model.windows = SwitcherWindowState(windows: windowCache.filter { byPID[$0.key] != nil })
         model.onClick = { [weak self] index in self?.click(index) }
-        model.onClickDots = { [weak self] index, window in self?.clickDots(index, window: window) }
+        model.onClickBadge = { [weak self] index in self?.clickBadge(index) }
         model.onClickWindow = { [weak self] window in self?.clickWindow(window) }
         panel.show(model: model, on: screen)
         let names = Dictionary(entries.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -343,12 +346,12 @@ final class SwitcherModule: FeatureModule {
         commit()
     }
 
-    /// 点图标周围的圆点：选中这个应用并展开，选中被点的窗口。
-    private func clickDots(_ index: Int, window: Int) {
+    /// 点左下角数字角标：选中这个应用并展开窗口列表。
+    private func clickBadge(_ index: Int) {
         guard let model = panel.model else { return }
         collapseWindows()
         model.selection.select(index)
-        expandSelected(windowIndex: window)
+        expandSelected()
     }
 
     /// 点展开列表里的一行：切到这个窗口。
