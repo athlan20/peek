@@ -71,6 +71,20 @@ struct AnalyzeCache: Codable, Sendable {
 
     /// 文件移到废纸篓后：它自己和里面的缓存作废；缓存里的上级去掉它（或把包含它的子项缩小），总量减掉。
     mutating func forget(_ removed: AnalyzeItem) {
+        Self.forget(removed, in: &listings)
+        let path = removed.url.standardizedFileURL.path
+        let prefix = path.hasSuffix("/") ? path : path + "/"
+        if var downloads {
+            downloads.items.removeAll { entry in
+                let entryPath = entry.url.standardizedFileURL.path
+                return entryPath == path || entryPath.hasPrefix(prefix)
+            }
+            self.downloads = downloads
+        }
+    }
+
+    /// 从一组目录列表里去掉已移走的条目（见 `forget(_:)`）。
+    static func forget(_ removed: AnalyzeItem, in listings: inout [String: Listing]) {
         let path = removed.url.standardizedFileURL.path
         let prefix = path.hasSuffix("/") ? path : path + "/"
         for key in Array(listings.keys) {
@@ -92,13 +106,6 @@ struct AnalyzeCache: Codable, Sendable {
             listing.totalBytes = listing.totalBytes > removed.size ? listing.totalBytes - removed.size : 0
             listing.checkpoint?.forget(removed)
             listings[key] = listing
-        }
-        if var downloads {
-            downloads.items.removeAll { entry in
-                let entryPath = entry.url.standardizedFileURL.path
-                return entryPath == path || entryPath.hasPrefix(prefix)
-            }
-            self.downloads = downloads
         }
     }
 
