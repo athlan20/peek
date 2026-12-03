@@ -31,12 +31,14 @@ final class SettingsModel {
     /// 功能模块：应用切换。
     var switcherEnabled: Bool { FeatureModules.shared.isEnabled(SwitcherModule.moduleID) }
     private(set) var switcherTrigger: SwitcherTrigger
+    private(set) var switcherExpandDelay: Int
     /// 辅助功能权限。窗口出现和重新成为前台时刷新。
     private(set) var accessibilityTrusted = AccessibilityPermission.isTrusted
 
     init(store: SettingsStore = SettingsStore()) {
         self.store = store
         self.switcherTrigger = store.switcherTrigger
+        self.switcherExpandDelay = store.switcherExpandDelay
         self.screenshotHotKey = store.screenshotHotKey
         self.whitelist = store.whitelist
         self.projectRoots = store.projectRoots
@@ -140,6 +142,11 @@ final class SettingsModel {
             store.switcherTrigger = trigger
         }
         switcherTrigger = store.switcherTrigger
+    }
+
+    func setSwitcherExpandDelay(_ milliseconds: Int) {
+        store.switcherExpandDelay = milliseconds
+        switcherExpandDelay = store.switcherExpandDelay
     }
 
     func reloadAccessibility() {
