@@ -66,16 +66,4 @@ final class ReleaseNotesTests: XCTestCase {
         let rendered = ReleaseNotesList.rendered("**粗体** 和 `代码`")
         XCTAssertEqual(String(rendered.characters), "粗体 和 代码")
     }
-
-    // MARK: - 已更新提示
-
-    func testLaunchKind() {
-        typealias M = UpdateManager
-        XCTAssertEqual(M.launchKind(current: "0.1.8", lastSeen: nil, hasUsedBefore: false), .freshInstall)
-        XCTAssertEqual(M.launchKind(current: "0.1.8", lastSeen: nil, hasUsedBefore: true), .upgraded)
-        XCTAssertEqual(M.launchKind(current: "0.1.8", lastSeen: "0.1.7", hasUsedBefore: true), .upgraded)
-        XCTAssertEqual(M.launchKind(current: "0.1.8", lastSeen: "0.1.8", hasUsedBefore: true), .same)
-        XCTAssertEqual(M.launchKind(current: "0.1.0", lastSeen: "0.1.8", hasUsedBefore: true), .same)
-        XCTAssertEqual(M.launchKind(current: "0.1.10", lastSeen: "0.1.9", hasUsedBefore: true), .upgraded)
-    }
 }

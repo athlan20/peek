@@ -35,15 +35,15 @@ final class SwitcherViewModel {
 /// 无边框、不抢焦点的切换面板，出现在鼠标所在屏幕正中。
 @MainActor
 final class SwitcherPanel {
-    static let cellWidth: CGFloat = 88
+    static let cellWidth: CGFloat = 108
     private var panel: NSPanel?
     private(set) var model: SwitcherViewModel?
 
     var isVisible: Bool { panel != nil }
 
-    /// 一行能放的个数：屏幕宽度的 80% 内。
+    /// 一行能放的个数：屏幕宽度的 95% 内（减去面板内外边距，左右共 48）。
     static func columns(forScreenWidth width: CGFloat) -> Int {
-        let usable = width * 0.8 - 32
+        let usable = width * 0.95 - 48
         return max(3, Int(usable / cellWidth))
     }
 
@@ -139,9 +139,9 @@ private struct SwitcherView: View {
     private func letterBadge(_ letter: Character?, selected: Bool) -> some View {
         if let letter {
             Text(String(letter))
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundStyle(selected ? Color.white : PanelPalette.textSecondary)
-                .frame(minWidth: 18, minHeight: 18)
+                .frame(minWidth: 20, minHeight: 20)
                 .background(Circle().fill(selected ? accent : PanelPalette.overlayBackground))
                 .overlay(Circle().strokeBorder(selected ? Color.clear : PanelPalette.divider, lineWidth: 1))
                 .offset(x: 4, y: 4)
@@ -153,9 +153,9 @@ private struct SwitcherView: View {
     private func windowCountBadge(for entry: SwitcherEntry, index: Int, selected: Bool) -> some View {
         if let text = model.windows.badge(for: entry.id) {
             Text(text)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundStyle(selected ? Color.white : PanelPalette.textSecondary)
-                .frame(minWidth: 18, minHeight: 18)
+                .frame(minWidth: 20, minHeight: 20)
                 .padding(.horizontal, text.count > 2 ? 3 : 0)
                 .background(Capsule().fill(selected ? accent : PanelPalette.overlayBackground))
                 .overlay(Capsule().strokeBorder(selected ? Color.clear : PanelPalette.divider, lineWidth: 1))
@@ -218,7 +218,7 @@ private struct SwitcherView: View {
     }
 
     private func cell(_ entry: SwitcherEntry, index: Int, selected: Bool) -> some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 6) {
             Group {
                 if let icon = model.icons[entry.id] {
                     Image(nsImage: icon).resizable().interpolation(.high)
@@ -226,18 +226,18 @@ private struct SwitcherView: View {
                     Image(systemName: "app").resizable().foregroundStyle(PanelPalette.textMuted)
                 }
             }
-            .frame(width: 52, height: 52)
+            .frame(width: 68, height: 68)
             .overlay(alignment: .bottomTrailing) { letterBadge(entry.letter, selected: selected) }
             .overlay(alignment: .bottomLeading) { windowCountBadge(for: entry, index: index, selected: selected) }
 
             Text(entry.name)
-                .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? accent : PanelPalette.textSecondary)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-                .frame(width: SwitcherPanel.cellWidth - 12, height: 28, alignment: .top)
+                .frame(width: SwitcherPanel.cellWidth - 14, height: 32, alignment: .top)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .frame(width: SwitcherPanel.cellWidth)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
