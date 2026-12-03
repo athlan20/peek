@@ -119,6 +119,55 @@ enum WindowSwitchAX {
         }
     }
 
+    /// 关闭窗口：按它的关闭按钮，等同于点红色按钮，应用有未保存内容会自己弹提示。
+    /// 原生标签项：标签按钮自带关闭按钮就按它；没有就先切到该标签再按窗口的关闭按钮。
+    /// 没有关闭按钮、按钮被禁用或调用失败返回 false。
+    static func close(_ ref: WindowRef) -> Bool {
+        AXUIElementSetMessagingTimeout(ref.window, WindowQuery.timeout * 2)
+        if let tab = ref.tabButton {
+            AXUIElementSetMessagingTimeout(tab, WindowQuery.timeout * 2)
+            if let own = tabCloseButton(tab) { return press(own) }
+            guard AXUIElementPerformAction(tab, kAXPressAction as CFString) == .success else { return false }
+        }
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(ref.window, kAXCloseButtonAttribute as CFString, &value) == .success,
+              let raw = value, CFGetTypeID(raw) == AXUIElementGetTypeID()
+        else { return false }
+        // 类型已确认是 AXUIElement。
+        let button = unsafeBitCast(raw, to: AXUIElement.self)
+        return press(button)
+    }
+
+    private static func press(_ button: AXUIElement) -> Bool {
+        AXUIElementSetMessagingTimeout(button, WindowQuery.timeout * 2)
+        var enabled: CFTypeRef?
+        if AXUIElementCopyAttributeValue(button, kAXEnabledAttribute as CFString, &enabled) == .success,
+           (enabled as? Bool) == false
+        {
+            return false
+        }
+        return AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
+    }
+
+    /// 标签按钮自己的关闭按钮子元素（`AXCloseButton`）。
+    private static func tabCloseButton(_ tab: AXUIElement) -> AXUIElement? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(tab, kAXChildrenAttribute as CFString, &value) == .success,
+              let children = value as? [AXUIElement]
+        else { return nil }
+        for child in children {
+            AXUIElementSetMessagingTimeout(child, WindowQuery.timeout * 2)
+            var subrole: CFTypeRef?
+            AXUIElementCopyAttributeValue(child, kAXSubroleAttribute as CFString, &subrole)
+            var role: CFTypeRef?
+            AXUIElementCopyAttributeValue(child, kAXRoleAttribute as CFString, &role)
+            if (subrole as? String) == kAXCloseButtonSubrole as String || (role as? String) == "AXCloseButton" {
+                return child
+            }
+        }
+        return nil
+    }
+
     /// 直接切到应用：窗口全部最小化时恢复 AX 列表里第一个（最近用过的）。
     static func restoreIfAllMinimized(pid: Int32) {
         let app = AXUIElementCreateApplication(pid)
@@ -161,6 +210,11 @@ final class WindowQueryService: Sendable {
                 deliver(target.pid, result)
             }
         }
+    }
+
+    /// 在后台跑一段有结果的操作，结果在后台线程回调。
+    func run(_ work: @escaping @Sendable () -> Bool, completion: @escaping @Sendable (Bool) -> Void) {
+        queue.async { completion(work()) }
     }
 
     /// 在后台跑一段操作，完成后调用 `then`（后台线程）。
