@@ -184,4 +184,48 @@ final class AnalyzeCacheTests: XCTestCase {
         XCTAssertFalse(model.needsFullDiskAccessPrompt)
         XCTAssertFalse(model.stack.isEmpty)
     }
+
+    /// 扫描时顺手留下大目录的子项列表：和单独扫这个目录的结果一致；小目录不留。
+    func testScanRetainsDescendantListingsMatchingDirectScan() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("peek-retain-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let big = root.appendingPathComponent("big/inner", isDirectory: true)
+        let small = root.appendingPathComponent("small", isDirectory: true)
+        try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: small, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 300_000).write(to: big.appendingPathComponent("a.bin"))
+        try Data(repeating: 1, count: 200_000).write(to: root.appendingPathComponent("big/b.bin"))
+        try Data(repeating: 1, count: 10).write(to: small.appendingPathComponent("c.bin"))
+
+        let result = AnalyzeScanner.scan(root: root, retainThreshold: 100_000)
+        let bigDir = root.appendingPathComponent("big", isDirectory: true)
+        let kept = try XCTUnwrap(result.descendantListings[AnalyzeCache.key(bigDir)])
+        XCTAssertNil(result.descendantListings[AnalyzeCache.key(small)])
+        XCTAssertNil(result.descendantListings[AnalyzeCache.key(root)])
+
+        let direct = AnalyzeScanner.scan(root: bigDir)
+        XCTAssertEqual(kept.map(\.name), direct.items.map(\.name))
+        XCTAssertEqual(kept.map(\.size), direct.items.map(\.size))
+        XCTAssertEqual(
+            kept.reduce(UInt64(0)) { $0 + $1.size }, direct.totalBytes)
+        // 默认不留。
+        XCTAssertTrue(AnalyzeScanner.scan(root: root).descendantListings.isEmpty)
+    }
+
+    func testScanRetainEvictsDeeperListingsFirstWhenOverLimit() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("peek-retain-limit-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inner = root.appendingPathComponent("big/inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 300_000).write(to: inner.appendingPathComponent("a.bin"))
+        try Data(repeating: 1, count: 200_000).write(to: root.appendingPathComponent("big/b.bin"))
+
+        // big/inner（1 条）先量完；big（2 条）放不下时腾掉更深的 inner。
+        let result = AnalyzeScanner.scan(root: root, retainThreshold: 100_000, retainLimit: 2)
+        let bigDir = root.appendingPathComponent("big", isDirectory: true)
+        XCTAssertEqual(result.descendantListings[AnalyzeCache.key(bigDir)]?.count, 2)
+        XCTAssertNil(result.descendantListings[AnalyzeCache.key(inner)])
+    }
 }
