@@ -86,6 +86,7 @@ struct PanelView: View {
         .padding(.bottom, 10)
         .frame(width: 392)
         .background(PanelPalette.panelBackground)
+        .background { PanelWindowSizer() }
         .background {
             PanelVisibilityReader { visible in
                 monitor.setMode(visible ? .panelOpen : .background)
