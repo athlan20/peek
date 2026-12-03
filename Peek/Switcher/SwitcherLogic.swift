@@ -218,6 +218,8 @@ enum SwitcherCommand: Equatable, Sendable {
     case windowPrevious
     /// 展开态下的 ↑：上移，已在第一个时收起。
     case windowUp
+    /// 数字键 1–9：选中当前应用的第 n 个窗口。
+    case number(Int)
 }
 
 struct SwitcherKeyResult: Equatable {
@@ -309,7 +311,9 @@ struct SwitcherKeyMachine {
             // 展开态下不关闭单个窗口，也不退出应用。
             if !repeating, !expanded { command = .quit }
         default:
-            if !repeating, let letter = Self.letter(forKeyCode: input.keyCode) { command = .letter(letter) }
+            if !repeating, let number = WindowBadge.number(forKeyCode: input.keyCode) {
+                command = .number(number)
+            } else if !repeating, let letter = Self.letter(forKeyCode: input.keyCode) { command = .letter(letter) }
         }
         if command == .commit || command == .cancel { isActive = false }
         return SwitcherKeyResult(swallow: true, command: command)

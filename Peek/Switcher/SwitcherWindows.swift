@@ -1,6 +1,7 @@
+import Carbon.HIToolbox
 import Foundation
 
-// 应用切换的窗口纯逻辑：窗口过滤、颜色编号的稳定分配与回收、圆点汇总与弧线角度、展开态的选中与导航。
+// 应用切换的窗口纯逻辑：窗口过滤、数字角标、展开态的选中与导航、数字键选窗口。
 // 不碰辅助功能接口和界面，窗口用泛型 `Key` 标识（实际是 AX 元素，测试里用整数）。行为见 docs/app-switcher-windows.md。
 
 // MARK: - 过滤
@@ -16,7 +17,7 @@ enum WindowFilter {
 
 // MARK: - 窗口项
 
-/// 从辅助功能查到的一个窗口（或一个原生标签），还没分配颜色。
+/// 从辅助功能查到的一个窗口（或一个原生标签）。
 struct WindowDescriptor<Key: Equatable> {
     var key: Key
     var title: String
@@ -30,127 +31,51 @@ struct WindowItem<Key: Equatable> {
     var title: String
     var isMinimized: Bool
     var isFullScreen: Bool
-    /// 0..<WindowPalette.count
-    var colorIndex: Int
 }
 
 extension WindowItem: Equatable where Key: Equatable {}
 extension WindowItem: Sendable where Key: Sendable {}
 extension WindowDescriptor: Sendable where Key: Sendable {}
 
-enum WindowPalette {
-    /// 颜色种数。
-    static let count = 8
-}
-
-// MARK: - 颜色编号
-
-/// 一个应用内的窗口颜色编号：按第一次见到的先后分配，窗口前后顺序变化不换色，关闭后编号回收。
-struct WindowColorAllocator<Key: Equatable> {
-    private var assigned: [(key: Key, color: Int)] = []
-
-    init() {}
-
-    /// 给当前这批窗口（按显示顺序）返回颜色编号。不在这批里的窗口视为已关闭，编号回收。
-    mutating func assign(_ keys: [Key]) -> [Int] {
-        assigned.removeAll { entry in !keys.contains { $0 == entry.key } }
-        var result: [Int] = []
-        for key in keys {
-            if let known = assigned.first(where: { $0.key == key }) {
-                result.append(known.color)
-                continue
-            }
-            let used = Set(assigned.map(\.color))
-            var color = 0
-            while color < WindowPalette.count, used.contains(color) { color += 1 }
-            if color >= WindowPalette.count {
-                // 超过 8 个窗口：循环复用。
-                color = assigned.count % WindowPalette.count
-            }
-            assigned.append((key: key, color: color))
-            result.append(color)
-        }
-        return result
-    }
-}
-
 enum WindowListBuilder {
-    /// 描述符 -> 窗口项：分配颜色；标题为空用 `fallbackTitle`（参数是从 1 开始的序号）。
+    /// 描述符 -> 窗口项：标题为空用 `fallbackTitle`（参数是从 1 开始的序号）。
     static func build<Key: Equatable>(
         _ descriptors: [WindowDescriptor<Key>],
-        allocator: inout WindowColorAllocator<Key>,
         fallbackTitle: (Int) -> String
     ) -> [WindowItem<Key>] {
-        let colors = allocator.assign(descriptors.map(\.key))
         var items: [WindowItem<Key>] = []
         for (offset, descriptor) in descriptors.enumerated() {
             let trimmed = descriptor.title.trimmingCharacters(in: .whitespacesAndNewlines)
             let title = trimmed.isEmpty ? fallbackTitle(offset + 1) : trimmed
             items.append(WindowItem(
                 key: descriptor.key, title: title, isMinimized: descriptor.isMinimized,
-                isFullScreen: descriptor.isFullScreen, colorIndex: colors[offset]))
+                isFullScreen: descriptor.isFullScreen))
         }
         return items
     }
 }
 
-// MARK: - 圆点
+// MARK: - 数字角标
 
-struct WindowDot: Equatable {
-    var colorIndex: Int
-    var isMinimized: Bool
-}
-
-/// 图标周围的圆点：最多 8 个位置，超出时最后一个位置显示 “+n”。
-struct WindowDotSummary: Equatable {
-    static let maxSlots = 8
-
-    var dots: [WindowDot]
-    /// 没画出来的窗口数；大于 0 时占第 8 个位置显示 “+n”。
-    var overflow: Int
-
-    /// 位置总数（点加上 “+n”）。
-    var slotCount: Int { dots.count + (overflow > 0 ? 1 : 0) }
-
-    /// 少于 2 个窗口返回 nil（不画）。
-    static func make<Key: Equatable>(_ items: [WindowItem<Key>]) -> WindowDotSummary? {
-        guard items.count >= 2 else { return nil }
-        let shown = items.count <= maxSlots ? items.count : maxSlots - 1
-        let dots = items.prefix(shown).map { WindowDot(colorIndex: $0.colorIndex, isMinimized: $0.isMinimized) }
-        return WindowDotSummary(dots: Array(dots), overflow: items.count - shown)
-    }
-}
-
-/// 圆点在图标外一圈弧上的角度。角度按屏幕坐标：0° 在正右，顺时针增大（90° 在正下）。
-enum DotArc {
-    /// 缺口中心：右下角。
-    static let gapCenter = 45.0
-    /// 缺口总宽，剩下约 300° 画点。
-    static let gapWidth = 60.0
-    /// 相邻两点间隔。
-    static let step = 40.0
-
-    /// `slots` 个位置的角度，以缺口对面为中心居中排列，按顺时针从弧的起点开始。
-    static func angles(slots: Int) -> [Double] {
-        guard slots > 0 else { return [] }
-        let mid = gapCenter + 180
-        let span = step * Double(slots - 1)
-        let start = mid - span / 2
-        return (0..<slots).map { normalized(start + step * Double($0)) }
+enum WindowBadge {
+    /// 图标左下角的窗口数角标文字：少于 2 个窗口不显示，超过 99 显示 “99+”。
+    static func text(count: Int) -> String? {
+        guard count >= 2 else { return nil }
+        return count > 99 ? "99+" : String(count)
     }
 
-    static func normalized(_ degrees: Double) -> Double {
-        var value = degrees.truncatingRemainder(dividingBy: 360)
-        if value < 0 { value += 360 }
-        return value
+    /// 数字键对应的窗口序号（从 0 开始）：主键盘数字行和小键盘的 1–9；0 和其他键没有。
+    static func number(forKeyCode code: Int) -> Int? {
+        numberByKeyCode[code]
     }
 
-    /// 某个角度是否落在右下角缺口里。
-    static func isInGap(_ degrees: Double) -> Bool {
-        var delta = abs(normalized(degrees) - gapCenter)
-        if delta > 180 { delta = 360 - delta }
-        return delta < gapWidth / 2
-    }
+    private static let numberByKeyCode: [Int: Int] = [
+        kVK_ANSI_1: 1, kVK_ANSI_2: 2, kVK_ANSI_3: 3, kVK_ANSI_4: 4, kVK_ANSI_5: 5,
+        kVK_ANSI_6: 6, kVK_ANSI_7: 7, kVK_ANSI_8: 8, kVK_ANSI_9: 9,
+        kVK_ANSI_Keypad1: 1, kVK_ANSI_Keypad2: 2, kVK_ANSI_Keypad3: 3, kVK_ANSI_Keypad4: 4,
+        kVK_ANSI_Keypad5: 5, kVK_ANSI_Keypad6: 6, kVK_ANSI_Keypad7: 7, kVK_ANSI_Keypad8: 8,
+        kVK_ANSI_Keypad9: 9,
+    ]
 }
 
 // MARK: - 展开态
@@ -229,7 +154,8 @@ struct SwitcherWindowState<Key: Equatable> {
 
     func canExpand(pid: Int32) -> Bool { items(for: pid).count >= 2 }
 
-    func dots(for pid: Int32) -> WindowDotSummary? { WindowDotSummary.make(items(for: pid)) }
+    /// 左下角角标文字。
+    func badge(for pid: Int32) -> String? { WindowBadge.text(count: items(for: pid).count) }
 
     /// 展开某个应用；窗口少于 2 个返回 false。`selecting` 是初始选中的窗口序号。
     @discardableResult
@@ -273,6 +199,19 @@ struct SwitcherWindowState<Key: Equatable> {
         } else {
             expansion = current
         }
+    }
+
+    /// 数字键 n（从 1 开始）：选中该应用的第 n 个窗口并展开（已展开则直接跳到该行）。
+    /// 窗口少于 2 个（含数据没回来）或 n 越界返回 false，状态不变。
+    @discardableResult
+    mutating func selectNumber(_ number: Int, pid: Int32) -> Bool {
+        let list = items(for: pid)
+        guard list.count >= 2, number >= 1, number <= list.count else { return false }
+        if expandedPID == pid, expansion != nil {
+            expansion?.select(number - 1)
+            return true
+        }
+        return expand(pid: pid, selecting: number - 1)
     }
 
     mutating func selectWindow(_ index: Int) { expansion?.select(index) }
