@@ -93,7 +93,6 @@
       </a>
 
       <nav class="nav-links" aria-label="Primary">
-        <a href="#features" data-i18n="nav.features">功能特性</a>
         <a href="#analyze" data-i18n="nav.analyze">磁盘与 Agent</a>
         <a href="#uninstall" data-i18n="nav.uninstall">应用卸载</a>
         <a href="#modules" data-i18n="nav.modules">截图与切换</a>
@@ -201,108 +200,6 @@
       </div>
     </section>
 
-    <!-- 6-Card Bento Telemetry Section -->
-    <section class="section" id="features">
-      <div class="container">
-        <div class="section-header reveal">
-          <span class="section-kicker" data-i18n="bento.kicker">BENTO 菜单栏面板</span>
-          <h2 class="section-title" data-i18n="bento.title">6 张卡片，一屏看清所有核心硬件指标</h2>
-          <p class="section-desc" data-i18n="bento.desc">
-            拒绝杂乱的二级菜单。打开弹出面板即刻高频采样，收起瞬间归零休眠；悬停任意卡片还可展开精简细节。
-          </p>
-        </div>
-
-        <div class="bento-grid">
-          <!-- CPU -->
-          <article class="bento-card card-cpu reveal">
-            <div class="card-head">
-              <span class="card-tag">CPU</span>
-              <span class="card-badge" data-i18n="bento.cpu.badge">P/E 核心矩阵</span>
-            </div>
-            <h3 data-i18n="bento.cpu.title">处理器与进程方块</h3>
-            <p data-i18n="bento.cpu.desc">
-              实时展示总占用率、性能核与能效核（P/E Cores）负载点阵，以及高占用进程的迷你方块图，异常飙升一眼定位。
-            </p>
-            <div class="mini-bar"><span style="width: 34%"></span></div>
-          </article>
-
-          <!-- Memory -->
-          <article class="bento-card card-mem reveal">
-            <div class="card-head">
-              <span class="card-tag">MEM</span>
-              <span class="card-badge" data-i18n="bento.mem.badge">压力 &amp; Swap</span>
-            </div>
-            <h3 data-i18n="bento.mem.title">对齐活动监视器的内存视图</h3>
-            <p data-i18n="bento.mem.desc">
-              与 macOS 活动监视器口径一致的已用 / 总内存统计，配备内存压力与 Swap 指示灯，直观列出最吃内存的应用。
-            </p>
-            <div class="mini-bar"><span style="width: 78%"></span></div>
-          </article>
-
-          <!-- Storage -->
-          <article class="bento-card card-storage reveal">
-            <div class="card-head">
-              <span class="card-tag">STORAGE</span>
-              <span class="card-badge" data-i18n="bento.storage.badge">读写速率 &amp; 分类</span>
-            </div>
-            <h3 data-i18n="bento.storage.title">存储容量像素矩阵</h3>
-            <p data-i18n="bento.storage.desc">
-              实时监测磁盘读写吞吐（R/W MB/s），用像素点阵按 system、Apps、user、cache、free 清晰呈现空间分布。
-            </p>
-            <div class="pixel-row" aria-hidden="true">
-              <span class="px px-green"></span><span class="px px-green"></span><span class="px px-green"></span>
-              <span class="px px-blue"></span><span class="px px-blue"></span><span class="px px-blue"></span><span class="px px-blue"></span>
-              <span class="px px-amber"></span><span class="px px-amber"></span>
-              <span class="px px-dim"></span><span class="px px-dim"></span><span class="px px-dim"></span><span class="px px-dim"></span>
-            </div>
-          </article>
-
-          <!-- Network -->
-          <article class="bento-card card-network reveal">
-            <div class="card-head">
-              <span class="card-tag">NETWORK</span>
-              <span class="card-badge" data-i18n="bento.network.badge">本地端口识别</span>
-            </div>
-            <h3 data-i18n="bento.network.title">网速与监听端口表</h3>
-            <p data-i18n="bento.network.desc">
-              展示默认网卡实时上下行速率，并自动扫描本地监听端口与服务分类（Web、AI、DB、Proxy，如 node、ollama 等）。
-            </p>
-            <div class="port-pills" aria-hidden="true">
-              <span>:8080 <b>WEB</b></span>
-              <span>:11434 <b>AI</b></span>
-              <span>:5432 <b>DB</b></span>
-            </div>
-          </article>
-
-          <!-- Battery -->
-          <article class="bento-card card-battery reveal">
-            <div class="card-head">
-              <span class="card-tag">BATTERY</span>
-              <span class="card-badge" data-i18n="bento.battery.badge">USB-C PD &amp; 功耗</span>
-            </div>
-            <h3 data-i18n="bento.battery.title">电池健康与实时功耗</h3>
-            <p data-i18n="bento.battery.desc">
-              电量、循环次数、四格健康度矩阵一目了然；同时读取 USB-C PD 充电器功率规格与整机实时功耗（W）。
-            </p>
-            <div class="mini-bar"><span style="width: 82%"></span></div>
-          </article>
-
-          <!-- Temperature -->
-          <article class="bento-card card-thermal reveal">
-            <div class="card-head">
-              <span class="card-tag">TEMPERATURE</span>
-              <span class="card-badge" data-i18n="bento.thermal.badge">温控 &amp; 风扇</span>
-            </div>
-            <h3 data-i18n="bento.thermal.title">多传感器温度与转速</h3>
-            <p data-i18n="bento.thermal.desc">
-              实时读取 CPU、GPU、SSD 温度柱状条（°C）、温控状态徽标、风扇转速（RPM）以及运行期间的峰值温度记录。
-            </p>
-            <div class="mini-bar"><span style="width: 62%"></span></div>
-          </article>
-        </div>
-      </div>
-    </section>
-
     <!-- Showcase 1: Analyze & AI Agents -->
     <section class="section section-alt" id="analyze">
       <div class="container">
@@ -397,6 +294,18 @@
           <p class="section-desc" data-i18n="modules.desc">
             两个模块默认关闭，在设置或面板底栏一键开启。关闭时不注册快捷键、不申请权限、不占后台资源。
           </p>
+        </div>
+
+        <div class="window-showcase reveal">
+          <button type="button" class="screenshot-trigger window-frame" data-lightbox="./assets/screenshot-dark.jpg" data-dark-src="./assets/screenshot-dark.jpg" data-light-src="./assets/screenshot-light.jpg" data-caption-zh="Peek 截图与标注" data-caption-en="Peek Screenshot &amp; Annotation" aria-label="Preview Screenshot Tool">
+            <img src="./assets/screenshot-dark.jpg" data-dark-src="./assets/screenshot-dark.jpg" data-light-src="./assets/screenshot-light.jpg" alt="Peek screenshot tool with annotations" loading="lazy" width="2560" height="1600" />
+          </button>
+        </div>
+
+        <div class="window-showcase reveal">
+          <button type="button" class="screenshot-trigger window-frame frame-coral" data-lightbox="./assets/switcher-dark.jpg" data-dark-src="./assets/switcher-dark.jpg" data-light-src="./assets/switcher-light.jpg" data-caption-zh="Peek 应用切换：首字母跳转与多窗口列表" data-caption-en="Peek App Switcher: First-Letter Jump &amp; Window List" aria-label="Preview App Switcher">
+            <img src="./assets/switcher-dark.jpg" data-dark-src="./assets/switcher-dark.jpg" data-light-src="./assets/switcher-light.jpg" alt="Peek app switcher with window list" loading="lazy" width="2400" height="1120" />
+          </button>
         </div>
 
         <div class="feature-trio reveal">
