@@ -97,6 +97,22 @@
         }
       }
     },
+    "%@ Window %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Window %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 窗口 %@"
+          }
+        }
+      }
+    },
     "%@ · %@\n\nMake sure you no longer need it. Peek only lists items by size and doesn’t check whether they’re safe to delete.\n\nIt will be moved to the Trash and can be restored until you empty the Trash.": {
       "localizations": {
         "en": {
@@ -813,6 +829,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已授权"
+          }
+        }
+      }
+    },
+    "Auto-expand delay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-expand delay"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动展开延迟"
           }
         }
       }
@@ -2401,6 +2433,22 @@
         }
       }
     },
+    "How long to rest on an app with several windows before its window list opens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How long to rest on an app with several windows before its window list opens"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停留在多窗口应用上多久后自动展开窗口列表"
+          }
+        }
+      }
+    },
     "IDLE": {
       "localizations": {
         "en": {
@@ -3133,6 +3181,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "图标右侧显示的实时指标"
+          }
+        }
+      }
+    },
+    "Minimized": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimized"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已最小化"
           }
         }
       }

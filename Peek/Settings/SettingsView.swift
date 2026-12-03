@@ -368,6 +368,28 @@ struct SettingsView: View {
                     .frame(width: 130)
                 }
 
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Auto-expand delay")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(PanelPalette.textPrimary)
+                        Text("How long to rest on an app with several windows before its window list opens")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(PanelPalette.textMuted)
+                    }
+                    Spacer()
+                    Text(verbatim: "\(model.switcherExpandDelay) ms")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(PanelPalette.textSecondary)
+                    Slider(
+                        value: switcherExpandDelaySelection,
+                        in: Double(ExpandDelay.range.lowerBound)...Double(ExpandDelay.range.upperBound),
+                        step: Double(ExpandDelay.step)
+                    )
+                    .labelsHidden()
+                    .frame(width: 120)
+                }
+
                 if !model.accessibilityTrusted {
                     Text("Accessibility permission is not granted yet. The shortcut stays inactive until you allow Peek.")
                         .font(.system(size: 10.5))
@@ -391,6 +413,12 @@ struct SettingsView: View {
         Binding(
             get: { model.switcherTrigger },
             set: { model.setSwitcherTrigger($0) })
+    }
+
+    private var switcherExpandDelaySelection: Binding<Double> {
+        Binding(
+            get: { Double(model.switcherExpandDelay) },
+            set: { model.setSwitcherExpandDelay(Int($0)) })
     }
 
     private var screenshotEnabledSelection: Binding<Bool> {

@@ -14,6 +14,7 @@ import Foundation
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
 /// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
 /// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌘-Tab（接管系统切换器）。
+/// - `switcher.expandDelayMs`：应用切换自动展开窗口列表的延迟（毫秒，200–1000），缺省 400。
 ///
 /// `UserDefaults` 可注入，测试里用临时 suite。
 struct SettingsStore {
@@ -27,6 +28,7 @@ struct SettingsStore {
     static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
     static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
     static let switcherTriggerKey = "switcher.trigger"
+    static let switcherExpandDelayKey = "switcher.expandDelayMs"
 
     /// 面板打开时可选的采样间隔（秒）。
     static let refreshIntervalOptions = [1, 3, 5, 10]
@@ -183,6 +185,19 @@ struct SettingsStore {
         }
         nonmutating set {
             defaults.set(newValue.rawValue, forKey: Self.switcherTriggerKey)
+        }
+    }
+
+    /// 自动展开延迟（毫秒）。没有键（旧数据）用 400，范围外夹到 200–1000。
+    var switcherExpandDelay: Int {
+        get {
+            guard defaults.object(forKey: Self.switcherExpandDelayKey) != nil else {
+                return ExpandDelay.defaultMilliseconds
+            }
+            return ExpandDelay.clamped(defaults.integer(forKey: Self.switcherExpandDelayKey))
+        }
+        nonmutating set {
+            defaults.set(ExpandDelay.clamped(newValue), forKey: Self.switcherExpandDelayKey)
         }
     }
 

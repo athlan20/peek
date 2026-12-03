@@ -18,6 +18,10 @@ final class SwitcherModule: FeatureModule {
     private var initialsCache: [String: Character?] = [:]
     private let panel = SwitcherPanel()
     private var running = false
+    private let windowService = WindowQueryService()
+    /// 按 pid 缓存的上一次窗口结果和颜色编号，呼出时先用缓存画圆点。
+    private var windowCache: [Int32: [SwitcherWindowItem]] = [:]
+    private var expandTimer: Timer?
 
     /// 事件监听是否已经建立（设置页据此区分“已生效”和“等待授权”）。
     var isListening: Bool { tap?.isRunning ?? false }
@@ -54,9 +58,10 @@ final class SwitcherModule: FeatureModule {
         stopPolling()
         tap?.stop()
         tap = nil
-        panel.close()
+        closePanel()
         mru.removeAll()
         initialsCache.removeAll()
+        windowCache.removeAll()
     }
 
     // MARK: - 设置
@@ -66,7 +71,7 @@ final class SwitcherModule: FeatureModule {
         store.switcherTrigger = trigger
         tap?.machine.trigger = trigger
         tap?.machine.reset()
-        panel.close()
+        closePanel()
     }
 
     // MARK: - 权限
@@ -120,7 +125,7 @@ final class SwitcherModule: FeatureModule {
         guard AccessibilityPermission.isTrusted else {
             tap?.stop()
             tap = nil
-            panel.close()
+            closePanel()
             ensureListening()
             return
         }
@@ -131,6 +136,12 @@ final class SwitcherModule: FeatureModule {
             tap.machine.deactivate()
             perform(.commit)
         }
+    }
+
+    private func closePanel() {
+        cancelAutoExpand()
+        tap?.machine.windowsExpanded = false
+        panel.close()
     }
 
     // MARK: - 最近使用
@@ -153,11 +164,14 @@ final class SwitcherModule: FeatureModule {
         guard let app else { return }
         let pid = app.processIdentifier
         mru.remove(pid)
+        windowCache[pid] = nil
         guard panel.isVisible, let model = panel.model else { return }
+        model.windows.remove(pid: pid)
         model.selection.remove(id: pid)
+        syncExpansion()
         if model.selection.isEmpty {
             tap?.machine.deactivate()
-            panel.close()
+            closePanel()
         }
     }
 
@@ -174,19 +188,138 @@ final class SwitcherModule: FeatureModule {
         case .open(let reverse):
             open(reverse: reverse)
         case .next:
+            collapseWindows()
             panel.model?.selection.next()
+            scheduleAutoExpand()
         case .previous:
+            collapseWindows()
             panel.model?.selection.previous()
+            scheduleAutoExpand()
         case .commit:
             commit()
         case .cancel:
-            panel.close()
+            closePanel()
         case .quit:
             quitSelected()
         case .letter(let letter):
             guard let model = panel.model else { return }
+            collapseWindows()
             if !model.selection.jump(to: letter) { model.shakeTick += 1 }
+            scheduleAutoExpand()
+        case .expand:
+            expandSelected()
+        case .collapse:
+            collapseWindows()
+        case .windowNext:
+            panel.model?.windows.windowNext()
+        case .windowPrevious:
+            panel.model?.windows.windowPrevious()
+        case .windowUp:
+            panel.model?.windows.windowUp()
+            syncExpansion()
+        case .closeWindow:
+            closeSelectedWindow()
+        case .number(let number):
+            guard let model = panel.model, let entry = model.selection.current else { return }
+            cancelAutoExpand()
+            if model.windows.selectNumber(number, pid: entry.id) {
+                syncExpansion()
+            } else {
+                model.shakeTick += 1
+            }
         }
+    }
+
+    // MARK: - 窗口查询与展开
+
+    /// 机器的“展开”标志和面板尺寸跟随展开状态。
+    private func syncExpansion() {
+        let expanded = panel.model?.windows.isExpanded ?? false
+        if tap?.machine.windowsExpanded != expanded { tap?.machine.windowsExpanded = expanded }
+        if panel.model != nil { panel.refit() }
+    }
+
+    private func collapseWindows() {
+        cancelAutoExpand()
+        guard let model = panel.model, model.windows.isExpanded else { return }
+        model.windows.collapse()
+        syncExpansion()
+    }
+
+    private func expandSelected(windowIndex: Int = 0) {
+        cancelAutoExpand()
+        guard let model = panel.model, let entry = model.selection.current else { return }
+        guard model.windows.expand(pid: entry.id, selecting: windowIndex) else { return }
+        syncExpansion()
+    }
+
+    /// 展开态下 ⌫：按选中窗口的关闭按钮，稍后重新查这个应用的窗口。面板不关。
+    private func closeSelectedWindow() {
+        guard let model = panel.model, model.windows.isExpanded,
+              let pid = model.windows.expandedPID, let ref = model.windows.selectedWindow?.key
+        else { return }
+        let names = Dictionary(model.selection.entries.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        windowService.run({ WindowSwitchAX.close(ref) }, completion: { [weak self] closed in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if closed {
+                        // 给应用一点时间关窗口；还在（比如弹了保存提示）就保持原样。
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            MainActor.assumeIsolated { self.fetchWindows(for: [pid], names: names) }
+                        }
+                    } else {
+                        self.panel.model?.shakeTick += 1
+                    }
+                }
+            }
+        })
+    }
+
+    private func cancelAutoExpand() {
+        expandTimer?.invalidate()
+        expandTimer = nil
+    }
+
+    /// 选中项停在多窗口应用上，停够延迟后自动展开。选中项一变就重新计时。
+    private func scheduleAutoExpand() {
+        cancelAutoExpand()
+        guard let model = panel.model, !model.windows.isExpanded,
+              let entry = model.selection.current, model.windows.canExpand(pid: entry.id)
+        else { return }
+        let delay = Double(store.switcherExpandDelay) / 1000
+        expandTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.expandSelected() }
+        }
+    }
+
+    /// 后台查所有应用的窗口，查完一个补一个。
+    private func fetchWindows(for pids: [Int32], names: [Int32: String]) {
+        var targets: [(pid: Int32, allowsTabFallback: Bool)] = []
+        for pid in pids {
+            let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+            targets.append((pid: pid, allowsTabFallback: WindowQuery.nativeTabBundleIDs.contains(bundleID)))
+        }
+        windowService.fetch(targets: targets) { [weak self] pid, descriptors in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.windowsFetched(pid: pid, descriptors: descriptors, name: names[pid] ?? "")
+                }
+            }
+        }
+    }
+
+    private func windowsFetched(pid: Int32, descriptors: [WindowDescriptor<WindowRef>], name: String) {
+        guard running, NSRunningApplication(processIdentifier: pid)?.isTerminated == false else { return }
+        let items = WindowListBuilder.build(descriptors) { number in
+            String(format: L10n.text("%@ Window %@"), name, String(number))
+        }
+        windowCache[pid] = items
+        guard let model = panel.model else { return }
+        model.windows.update(pid: pid, items: items)
+        syncExpansion()
+        // 选中项正是这个应用：窗口信息到了才开始计时。
+        if model.selection.current?.id == pid { scheduleAutoExpand() }
     }
 
     private func open(reverse: Bool) {
@@ -213,8 +346,14 @@ final class SwitcherModule: FeatureModule {
         let model = SwitcherViewModel(
             selection: selection, icons: icons,
             columns: SwitcherPanel.columns(forScreenWidth: screen.frame.width))
+        model.windows = SwitcherWindowState(windows: windowCache.filter { byPID[$0.key] != nil })
         model.onClick = { [weak self] index in self?.click(index) }
+        model.onClickBadge = { [weak self] index in self?.clickBadge(index) }
+        model.onClickWindow = { [weak self] window in self?.clickWindow(window) }
         panel.show(model: model, on: screen)
+        let names = Dictionary(entries.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        fetchWindows(for: entries.map(\.id), names: names)
+        scheduleAutoExpand()
     }
 
     private func firstLetter(of name: String, app: NSRunningApplication) -> Character? {
@@ -226,20 +365,38 @@ final class SwitcherModule: FeatureModule {
     }
 
     private func click(_ index: Int) {
+        panel.model?.windows.collapse()
         panel.model?.selection.select(index)
+        tap?.machine.deactivate()
+        commit()
+    }
+
+    /// 点左下角数字角标：选中这个应用并展开窗口列表。
+    private func clickBadge(_ index: Int) {
+        guard let model = panel.model else { return }
+        collapseWindows()
+        model.selection.select(index)
+        expandSelected()
+    }
+
+    /// 点展开列表里的一行：切到这个窗口。
+    private func clickWindow(_ window: Int) {
+        panel.model?.windows.selectWindow(window)
         tap?.machine.deactivate()
         commit()
     }
 
     private func commit() {
         let target = panel.model?.selection.current
-        panel.close()
+        let window = panel.model?.windows.selectedWindow?.key
+        closePanel()
         guard let target else { return }
-        activate(pid: target.id)
+        activate(pid: target.id, window: window)
     }
 
     private func quitSelected() {
-        guard let entry = panel.model?.selection.current,
+        guard panel.model?.windows.isExpanded != true,
+              let entry = panel.model?.selection.current,
               let app = NSRunningApplication(processIdentifier: entry.id),
               Self.canQuit(app)
         else { return }
@@ -253,40 +410,37 @@ final class SwitcherModule: FeatureModule {
 
     // MARK: - 激活
 
-    private func activate(pid: Int32) {
+    /// 切到应用，或（`window` 非空时）切到具体窗口。先在后台做辅助功能操作（恢复、raise），再回主线程激活。
+    private func activate(pid: Int32, window: WindowRef?) {
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { return }
+        let isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        if isFront, window == nil { return }
 
-        let element = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(element, 0.5)
-        restoreMinimizedWindowIfNeeded(element)
-        app.activate(options: [.activateAllWindows])
-        // 辅助功能接口设置前台，不依赖系统的协作式激活，Peek 不是前台时也有效。
-        AXUIElementSetAttributeValue(element, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        windowService.perform({
+            if let window {
+                WindowSwitchAX.raise(window)
+            } else {
+                WindowSwitchAX.restoreIfAllMinimized(pid: pid)
+            }
+            WindowSwitchAX.setFrontmost(pid: pid)
+        }, then: { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.finishActivation(pid: pid, allWindows: window == nil) }
+            }
+        })
+    }
 
+    private func finishActivation(pid: Int32, allWindows: Bool) {
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else { return }
+        if !app.isActive {
+            // 切到具体窗口时不带上同一应用的其他窗口。
+            app.activate(options: allWindows ? [.activateAllWindows] : [])
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            guard !app.isTerminated, !app.isActive,
-                  let url = app.bundleURL
-            else { return }
+            guard !app.isTerminated, !app.isActive, let url = app.bundleURL else { return }
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
             NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in }
         }
-    }
-
-    /// 所有窗口都最小化了：把第一个还原，保证切过去能看到窗口。
-    private func restoreMinimizedWindowIfNeeded(_ element: AXUIElement) {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement], !windows.isEmpty
-        else { return }
-        func isMinimized(_ window: AXUIElement) -> Bool {
-            var flag: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &flag) == .success
-            else { return false }
-            return (flag as? Bool) ?? false
-        }
-        guard windows.allSatisfy(isMinimized) else { return }
-        AXUIElementSetAttributeValue(windows[0], kAXMinimizedAttribute as CFString, kCFBooleanFalse)
     }
 }
