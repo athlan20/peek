@@ -657,6 +657,38 @@
         }
       }
     },
+    "App switcher is off. Click to turn on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App switcher is off. Click to turn on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用切换已关闭，点击开启"
+          }
+        }
+      }
+    },
+    "App switcher is on (%@). Click to turn off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App switcher is on (%@). Click to turn off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用切换已开启（%@），点击关闭"
+          }
+        }
+      }
+    },
     "Appearance": {
       "localizations": {
         "en": {
