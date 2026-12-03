@@ -242,4 +242,290 @@ final class SwitcherTests: XCTestCase {
     func testModuleRegisteredInDefaultList() {
         XCTAssertTrue(FeatureModules.shared.modules.contains { $0.id == SwitcherModule.moduleID })
     }
+
+    // MARK: - 窗口过滤与标题
+
+    func testFilterKeepsOnlyStandardWindows() {
+        XCTAssertTrue(WindowFilter.isListed(subrole: "AXStandardWindow"))
+        XCTAssertFalse(WindowFilter.isListed(subrole: "AXDialog"))
+        XCTAssertFalse(WindowFilter.isListed(subrole: "AXFloatingWindow"))
+        XCTAssertFalse(WindowFilter.isListed(subrole: nil))
+    }
+
+    private func desc(_ key: Int, _ title: String = "t", min: Bool = false, full: Bool = false) -> WindowDescriptor<Int> {
+        WindowDescriptor(key: key, title: title, isMinimized: min, isFullScreen: full)
+    }
+
+    private func build(_ keys: [Int], _ allocator: inout WindowColorAllocator<Int>) -> [WindowItem<Int>] {
+        WindowListBuilder.build(keys.map { desc($0) }, allocator: &allocator) { "Win \($0)" }
+    }
+
+    func testBuilderFallbackTitleUsesOrdinal() {
+        var alloc = WindowColorAllocator<Int>()
+        let items = WindowListBuilder.build(
+            [desc(1, "Inbox"), desc(2, "  "), desc(3, "")], allocator: &alloc) { "Win \($0)" }
+        XCTAssertEqual(items.map(\.title), ["Inbox", "Win 2", "Win 3"])
+    }
+
+    func testBuilderKeepsFlags() {
+        var alloc = WindowColorAllocator<Int>()
+        let items = WindowListBuilder.build(
+            [desc(1, min: true), desc(2, full: true)], allocator: &alloc) { "\($0)" }
+        XCTAssertTrue(items[0].isMinimized)
+        XCTAssertTrue(items[1].isFullScreen)
+    }
+
+    // MARK: - 颜色编号
+
+    func testColorsAssignedInOrderOfFirstSight() {
+        var alloc = WindowColorAllocator<Int>()
+        XCTAssertEqual(alloc.assign([10, 20, 30]), [0, 1, 2])
+    }
+
+    func testColorsStableWhenOrderChanges() {
+        var alloc = WindowColorAllocator<Int>()
+        _ = alloc.assign([10, 20, 30])
+        XCTAssertEqual(alloc.assign([30, 10, 20]), [2, 0, 1])
+    }
+
+    func testClosedWindowColorIsRecycled() {
+        var alloc = WindowColorAllocator<Int>()
+        _ = alloc.assign([10, 20, 30])
+        XCTAssertEqual(alloc.assign([10, 30]), [0, 2])
+        // 新窗口取最小的空闲编号 1。
+        XCTAssertEqual(alloc.assign([10, 30, 40]), [0, 2, 1])
+    }
+
+    func testColorsWrapBeyondPalette() {
+        var alloc = WindowColorAllocator<Int>()
+        let colors = alloc.assign(Array(0..<10))
+        XCTAssertEqual(Array(colors.prefix(8)), Array(0..<8))
+        XCTAssertTrue(colors.allSatisfy { $0 >= 0 && $0 < WindowPalette.count })
+        // 已有窗口的颜色不变。
+        XCTAssertEqual(Array(alloc.assign(Array(0..<10)).prefix(8)), Array(0..<8))
+    }
+
+    // MARK: - 圆点
+
+    func testNoDotsForZeroOrOneWindow() {
+        var alloc = WindowColorAllocator<Int>()
+        XCTAssertNil(WindowDotSummary.make(build([], &alloc)))
+        XCTAssertNil(WindowDotSummary.make(build([1], &alloc)))
+    }
+
+    func testDotsOneForEachWindowUpToEight() {
+        var alloc = WindowColorAllocator<Int>()
+        let three = WindowDotSummary.make(build([1, 2, 3], &alloc))
+        XCTAssertEqual(three?.dots.count, 3)
+        XCTAssertEqual(three?.overflow, 0)
+        var alloc8 = WindowColorAllocator<Int>()
+        let eight = WindowDotSummary.make(build(Array(1...8), &alloc8))
+        XCTAssertEqual(eight?.dots.count, 8)
+        XCTAssertEqual(eight?.overflow, 0)
+        XCTAssertEqual(eight?.slotCount, 8)
+    }
+
+    func testTenWindowsShowSevenDotsAndPlusThree() {
+        var alloc = WindowColorAllocator<Int>()
+        let summary = WindowDotSummary.make(build(Array(1...10), &alloc))
+        XCTAssertEqual(summary?.dots.count, 7)
+        XCTAssertEqual(summary?.overflow, 3)
+        XCTAssertEqual(summary?.slotCount, 8)
+    }
+
+    func testMinimizedDotsAreHollow() {
+        var alloc = WindowColorAllocator<Int>()
+        let items = WindowListBuilder.build(
+            [desc(1), desc(2, min: true), desc(3)], allocator: &alloc) { "\($0)" }
+        let dots = WindowDotSummary.make(items)?.dots.map(\.isMinimized)
+        XCTAssertEqual(dots, [false, true, false])
+    }
+
+    func testArcAvoidsBottomRightBadge() {
+        for slots in 1...8 {
+            for angle in DotArc.angles(slots: slots) {
+                XCTAssertFalse(DotArc.isInGap(angle), "slots \(slots) angle \(angle)")
+            }
+        }
+        XCTAssertTrue(DotArc.isInGap(45))
+        XCTAssertTrue(DotArc.isInGap(20))
+        XCTAssertFalse(DotArc.isInGap(225))
+    }
+
+    func testArcIsCenteredOppositeTheGap() {
+        XCTAssertEqual(DotArc.angles(slots: 1), [225])
+        XCTAssertEqual(DotArc.angles(slots: 2), [205, 245])
+        let eight = DotArc.angles(slots: 8)
+        XCTAssertEqual(eight.count, 8)
+        XCTAssertEqual(eight.first, 85)
+        XCTAssertEqual(eight.last, DotArc.normalized(365))
+        XCTAssertTrue(DotArc.angles(slots: 0).isEmpty)
+    }
+
+    // MARK: - 展开态
+
+    private func items(_ keys: [Int]) -> [WindowItem<Int>] {
+        var alloc = WindowColorAllocator<Int>()
+        return build(keys, &alloc)
+    }
+
+    func testExpandNeedsTwoWindows() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1]))
+        XCTAssertFalse(state.expand(pid: 1))
+        XCTAssertFalse(state.isExpanded)
+        XCTAssertFalse(state.expand(pid: 99))
+        state.update(pid: 2, items: items([1, 2, 3]))
+        XCTAssertTrue(state.expand(pid: 2, selecting: 2))
+        XCTAssertEqual(state.selectedWindow?.key, 3)
+    }
+
+    func testExpandedNavigationWrapsAndUpCollapsesAtTop() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2, 3]))
+        state.expand(pid: 1)
+        state.windowNext(); state.windowNext()
+        XCTAssertEqual(state.selectedWindow?.key, 3)
+        state.windowNext()
+        XCTAssertEqual(state.selectedWindow?.key, 1)
+        state.windowPrevious()
+        XCTAssertEqual(state.selectedWindow?.key, 3)
+        state.windowUp()
+        XCTAssertEqual(state.selectedWindow?.key, 2)
+        state.windowUp()
+        XCTAssertEqual(state.selectedWindow?.key, 1)
+        XCTAssertTrue(state.isExpanded)
+        state.windowUp()
+        XCTAssertFalse(state.isExpanded)
+        XCTAssertNil(state.selectedWindow)
+    }
+
+    func testRefreshKeepsSelectedWindowByIdentity() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2, 3]))
+        state.expand(pid: 1, selecting: 1)
+        state.update(pid: 1, items: items([3, 2, 1]))
+        XCTAssertEqual(state.selectedWindow?.key, 2)
+        state.update(pid: 1, items: items([3, 1]))  // 选中的 2 没了
+        XCTAssertEqual(state.selectedWindow?.key, 1)
+        XCTAssertEqual(state.expansion?.index, 1)
+    }
+
+    func testRefreshCollapsesWhenLessThanTwoWindows() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2]))
+        state.expand(pid: 1)
+        state.update(pid: 1, items: items([1]))
+        XCTAssertFalse(state.isExpanded)
+    }
+
+    func testRefreshOtherAppDoesNotTouchExpansion() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2]))
+        state.expand(pid: 1)
+        state.update(pid: 2, items: items([7]))
+        XCTAssertTrue(state.isExpanded)
+        XCTAssertEqual(state.expandedPID, 1)
+    }
+
+    func testRemoveExpandedAppCollapses() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2]))
+        state.expand(pid: 1)
+        state.remove(pid: 1)
+        XCTAssertFalse(state.isExpanded)
+        XCTAssertTrue(state.items(for: 1).isEmpty)
+        XCTAssertNil(state.dots(for: 1))
+    }
+
+    func testExplicitSelectAndCollapse() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2, 3]))
+        state.expand(pid: 1)
+        state.selectWindow(2)
+        XCTAssertEqual(state.selectedWindow?.key, 3)
+        state.selectWindow(9)
+        XCTAssertEqual(state.selectedWindow?.key, 3)
+        state.collapse()
+        XCTAssertFalse(state.isExpanded)
+    }
+
+    // MARK: - 展开延迟设置
+
+    func testExpandDelayClamp() {
+        XCTAssertEqual(ExpandDelay.clamped(100), 200)
+        XCTAssertEqual(ExpandDelay.clamped(5000), 1000)
+        XCTAssertEqual(ExpandDelay.clamped(400), 400)
+    }
+
+    func testExpandDelayStoreCompatibility() throws {
+        let name = "cc.yuntianyou.peek.tests.switcher-delay-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertEqual(store.switcherExpandDelay, 400)
+        store.switcherExpandDelay = 700
+        XCTAssertEqual(store.switcherExpandDelay, 700)
+        defaults.set(5, forKey: SettingsStore.switcherExpandDelayKey)
+        XCTAssertEqual(store.switcherExpandDelay, 200)
+        defaults.set(99999, forKey: SettingsStore.switcherExpandDelayKey)
+        XCTAssertEqual(store.switcherExpandDelay, 1000)
+    }
+
+    // MARK: - 状态机：展开相关按键
+
+    func testDownExpandsAndUpCollapsesWhenCollapsed() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        _ = m.handle(down(kVK_Tab, .option))
+        XCTAssertEqual(m.handle(down(kVK_DownArrow, .option)), SwitcherKeyResult(swallow: true, command: .expand))
+        XCTAssertEqual(m.handle(down(kVK_UpArrow, .option)).command, .collapse)
+        // ↓ 允许自动重复。
+        XCTAssertEqual(m.handle(down(kVK_DownArrow, .option, repeat: true)).command, .expand)
+    }
+
+    func testExpandedKeysMapToWindowCommands() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        _ = m.handle(down(kVK_Tab, .option))
+        m.windowsExpanded = true
+        XCTAssertEqual(m.handle(down(kVK_DownArrow, .option)).command, .windowNext)
+        XCTAssertEqual(m.handle(down(kVK_UpArrow, .option)).command, .windowUp)
+        XCTAssertEqual(m.handle(down(kVK_Tab, .option)).command, .windowNext)
+        XCTAssertEqual(m.handle(down(kVK_Tab, [.option, .shift])).command, .windowPrevious)
+        XCTAssertEqual(m.handle(down(kVK_RightArrow, .option)).command, .next)
+        XCTAssertEqual(m.handle(down(kVK_LeftArrow, .option)).command, .previous)
+        XCTAssertEqual(m.handle(down(kVK_ANSI_W, .option)).command, .letter("W"))
+    }
+
+    func testEscapeCollapsesWhenExpandedOtherwiseCancels() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        _ = m.handle(down(kVK_Tab, .option))
+        m.windowsExpanded = true
+        XCTAssertEqual(m.handle(down(kVK_Escape, .option)).command, .collapse)
+        XCTAssertTrue(m.isActive)
+        m.windowsExpanded = false
+        XCTAssertEqual(m.handle(down(kVK_Escape, .option)).command, .cancel)
+        XCTAssertFalse(m.isActive)
+    }
+
+    func testBackspaceDoesNothingWhenExpanded() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        _ = m.handle(down(kVK_Tab, .option))
+        m.windowsExpanded = true
+        let result = m.handle(down(kVK_Delete, .option))
+        XCTAssertTrue(result.swallow)
+        XCTAssertNil(result.command)
+        m.windowsExpanded = false
+        XCTAssertEqual(m.handle(down(kVK_Delete, .option)).command, .quit)
+    }
+
+    func testCommitWhileExpandedAndResetClearsExpanded() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        _ = m.handle(down(kVK_Tab, .option))
+        m.windowsExpanded = true
+        XCTAssertEqual(m.handle(down(kVK_Return, .option)).command, .commit)
+        m.reset()
+        XCTAssertFalse(m.windowsExpanded)
+        _ = m.handle(down(kVK_Tab, .option))
+        XCTAssertFalse(m.windowsExpanded)
+    }
 }
