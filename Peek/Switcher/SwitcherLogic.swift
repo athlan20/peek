@@ -209,6 +209,15 @@ enum SwitcherCommand: Equatable, Sendable {
     case cancel
     case quit
     case letter(Character)
+    /// 展开当前应用的窗口列表（↓）。
+    case expand
+    /// 收起窗口列表（Esc 或 ↑ 已在第一行）。没有展开时模块忽略。
+    case collapse
+    /// 展开态下在窗口之间移动。
+    case windowNext
+    case windowPrevious
+    /// 展开态下的 ↑：上移，已在第一个时收起。
+    case windowUp
 }
 
 struct SwitcherKeyResult: Equatable {
@@ -220,6 +229,8 @@ struct SwitcherKeyResult: Equatable {
 struct SwitcherKeyMachine {
     var trigger: SwitcherTrigger
     private(set) var isActive = false
+    /// 窗口列表是否展开，由模块在展开和收起时同步设置。展开时 Tab、方向键、Esc、⌫ 的含义不同。
+    var windowsExpanded = false
     /// 已吞掉 keyDown 的按键，对应的 keyUp 也要吞掉。
     private var swallowedDown = Set<Int>()
 
@@ -230,12 +241,14 @@ struct SwitcherKeyMachine {
     /// 面板被外部关掉（没有可列的应用等）时，让状态机回到空闲。
     mutating func reset() {
         isActive = false
+        windowsExpanded = false
         swallowedDown.removeAll()
     }
 
     /// 面板已经被外部关闭，但修饰键可能还按着：回到空闲，已吞的按键抬起时仍然吞掉。
     mutating func deactivate() {
         isActive = false
+        windowsExpanded = false
     }
 
     mutating func handle(_ input: SwitcherKeyInput) -> SwitcherKeyResult {
@@ -262,6 +275,7 @@ struct SwitcherKeyMachine {
         others.remove(.shift)
         guard others.isEmpty else { return pass }
         isActive = true
+        windowsExpanded = false
         swallowedDown.insert(input.keyCode)
         return SwitcherKeyResult(swallow: true, command: .open(reverse: input.modifiers.contains(.shift)))
     }
@@ -270,19 +284,30 @@ struct SwitcherKeyMachine {
         swallowedDown.insert(input.keyCode)
         let repeating = input.isRepeat
         var command: SwitcherCommand?
+        let expanded = windowsExpanded
+        let shift = input.modifiers.contains(.shift)
         switch input.keyCode {
         case kVK_Tab:
-            command = input.modifiers.contains(.shift) ? .previous : .next
+            if expanded {
+                command = shift ? .windowPrevious : .windowNext
+            } else {
+                command = shift ? .previous : .next
+            }
         case kVK_RightArrow:
             command = .next
         case kVK_LeftArrow:
             command = .previous
+        case kVK_DownArrow:
+            command = expanded ? .windowNext : .expand
+        case kVK_UpArrow:
+            command = expanded ? .windowUp : .collapse
         case kVK_Return, kVK_ANSI_KeypadEnter:
             if !repeating { command = .commit }
         case kVK_Escape:
-            if !repeating { command = .cancel }
+            if !repeating { command = expanded ? .collapse : .cancel }
         case kVK_Delete:
-            if !repeating { command = .quit }
+            // 展开态下不关闭单个窗口，也不退出应用。
+            if !repeating, !expanded { command = .quit }
         default:
             if !repeating, let letter = Self.letter(forKeyCode: input.keyCode) { command = .letter(letter) }
         }

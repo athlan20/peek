@@ -186,6 +186,8 @@ final class SwitcherModule: FeatureModule {
         case .letter(let letter):
             guard let model = panel.model else { return }
             if !model.selection.jump(to: letter) { model.shakeTick += 1 }
+        case .expand, .collapse, .windowNext, .windowPrevious, .windowUp:
+            break
         }
     }
 
