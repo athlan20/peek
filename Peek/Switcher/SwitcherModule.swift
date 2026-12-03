@@ -217,6 +217,8 @@ final class SwitcherModule: FeatureModule {
         case .windowUp:
             panel.model?.windows.windowUp()
             syncExpansion()
+        case .closeWindow:
+            closeSelectedWindow()
         case .number(let number):
             guard let model = panel.model, let entry = model.selection.current else { return }
             cancelAutoExpand()
@@ -249,6 +251,29 @@ final class SwitcherModule: FeatureModule {
         guard let model = panel.model, let entry = model.selection.current else { return }
         guard model.windows.expand(pid: entry.id, selecting: windowIndex) else { return }
         syncExpansion()
+    }
+
+    /// 展开态下 ⌫：按选中窗口的关闭按钮，稍后重新查这个应用的窗口。面板不关。
+    private func closeSelectedWindow() {
+        guard let model = panel.model, model.windows.isExpanded,
+              let pid = model.windows.expandedPID, let ref = model.windows.selectedWindow?.key
+        else { return }
+        let names = Dictionary(model.selection.entries.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        windowService.run({ WindowSwitchAX.close(ref) }, completion: { [weak self] closed in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if closed {
+                        // 给应用一点时间关窗口；还在（比如弹了保存提示）就保持原样。
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            MainActor.assumeIsolated { self.fetchWindows(for: [pid], names: names) }
+                        }
+                    } else {
+                        self.panel.model?.shakeTick += 1
+                    }
+                }
+            }
+        })
     }
 
     private func cancelAutoExpand() {

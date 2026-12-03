@@ -411,6 +411,45 @@ final class SwitcherTests: XCTestCase {
         XCTAssertEqual(state.selectedWindow?.key, 20)
     }
 
+    // MARK: - 关窗后的刷新
+
+    func testAfterCloseSelectionFallsOnNextWindow() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2, 3, 4]))
+        state.expand(pid: 1, selecting: 1)
+        state.update(pid: 1, items: items([1, 3, 4]))  // 2 被关
+        XCTAssertEqual(state.selectedWindow?.key, 3)
+        XCTAssertEqual(state.badge(for: 1), "3")
+    }
+
+    func testAfterCloseLastRowSelectionFallsOnPrevious() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2, 3]))
+        state.expand(pid: 1, selecting: 2)
+        state.update(pid: 1, items: items([1, 2]))
+        XCTAssertEqual(state.selectedWindow?.key, 2)
+    }
+
+    func testAfterCloseLeavingOneOrZeroCollapsesAndDropsBadge() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2]))
+        state.expand(pid: 1, selecting: 1)
+        state.update(pid: 1, items: items([1]))
+        XCTAssertFalse(state.isExpanded)
+        XCTAssertNil(state.badge(for: 1))
+        state.update(pid: 1, items: items([]))
+        XCTAssertTrue(state.items(for: 1).isEmpty)
+    }
+
+    func testWindowStillThereAfterCloseKeepsState() {
+        var state = SwitcherWindowState<Int>()
+        state.update(pid: 1, items: items([1, 2, 3]))
+        state.expand(pid: 1, selecting: 1)
+        state.update(pid: 1, items: items([1, 2, 3]))  // 弹了保存提示，窗口还在
+        XCTAssertEqual(state.selectedWindow?.key, 2)
+        XCTAssertTrue(state.isExpanded)
+    }
+
     // MARK: - 展开延迟设置
 
     func testExpandDelayClamp() {
@@ -468,15 +507,27 @@ final class SwitcherTests: XCTestCase {
         XCTAssertFalse(m.isActive)
     }
 
-    func testBackspaceDoesNothingWhenExpanded() {
+    func testBackspaceClosesWindowWhenExpandedAndQuitsOtherwise() {
         var m = SwitcherKeyMachine(trigger: .optionTab)
         _ = m.handle(down(kVK_Tab, .option))
+        XCTAssertEqual(m.handle(down(kVK_Delete, .option)).command, .quit)
+        XCTAssertNil(m.handle(down(kVK_ForwardDelete, .option)).command)
         m.windowsExpanded = true
         let result = m.handle(down(kVK_Delete, .option))
         XCTAssertTrue(result.swallow)
-        XCTAssertNil(result.command)
-        m.windowsExpanded = false
-        XCTAssertEqual(m.handle(down(kVK_Delete, .option)).command, .quit)
+        XCTAssertEqual(result.command, .closeWindow)
+        XCTAssertEqual(m.handle(down(kVK_ForwardDelete, .option)).command, .closeWindow)
+        XCTAssertTrue(m.isActive)
+    }
+
+    func testCloseKeysIgnoreAutoRepeat() {
+        var m = SwitcherKeyMachine(trigger: .optionTab)
+        _ = m.handle(down(kVK_Tab, .option))
+        m.windowsExpanded = true
+        let a = m.handle(down(kVK_Delete, .option, repeat: true))
+        XCTAssertTrue(a.swallow)
+        XCTAssertNil(a.command)
+        XCTAssertNil(m.handle(down(kVK_ForwardDelete, .option, repeat: true)).command)
     }
 
     func testNumberKeysMapInBothStates() {

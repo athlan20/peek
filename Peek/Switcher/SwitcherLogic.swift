@@ -220,6 +220,8 @@ enum SwitcherCommand: Equatable, Sendable {
     case windowUp
     /// 数字键 1–9：选中当前应用的第 n 个窗口。
     case number(Int)
+    /// 展开态下 ⌫：关闭选中的窗口。
+    case closeWindow
 }
 
 struct SwitcherKeyResult: Equatable {
@@ -308,8 +310,10 @@ struct SwitcherKeyMachine {
         case kVK_Escape:
             if !repeating { command = expanded ? .collapse : .cancel }
         case kVK_Delete:
-            // 展开态下不关闭单个窗口，也不退出应用。
-            if !repeating, !expanded { command = .quit }
+            // 展开态下关闭选中的窗口，应用这一级退出应用。
+            if !repeating { command = expanded ? .closeWindow : .quit }
+        case kVK_ForwardDelete:
+            if !repeating, expanded { command = .closeWindow }
         default:
             if !repeating, let number = WindowBadge.number(forKeyCode: input.keyCode) {
                 command = .number(number)
