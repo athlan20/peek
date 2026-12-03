@@ -13,6 +13,12 @@ final class SwitcherViewModel {
     /// 一行最多放几个。
     let columns: Int
     var onClick: ((Int) -> Void)?
+    /// 窗口信息和展开状态。
+    var windows = SwitcherWindowState<WindowRef>()
+    /// 点圆点：应用序号、窗口序号。
+    var onClickDots: ((Int, Int) -> Void)?
+    /// 点展开列表里的一行。
+    var onClickWindow: ((Int) -> Void)?
 
     init(selection: SwitcherSelection, icons: [Int32: NSImage], columns: Int) {
         self.selection = selection
@@ -67,6 +73,19 @@ final class SwitcherPanel {
         self.panel = panel
     }
 
+    /// 展开或收起后按内容重新定尺寸：上沿和水平中心不动，向下长。
+    func refit() {
+        DispatchQueue.main.async { [weak self] in
+            guard let panel = self?.panel, let host = panel.contentView else { return }
+            host.layoutSubtreeIfNeeded()
+            let size = host.fittingSize
+            let old = panel.frame
+            let frame = CGRect(
+                x: old.midX - size.width / 2, y: old.maxY - size.height, width: size.width, height: size.height)
+            panel.setFrame(frame, display: true)
+        }
+    }
+
     func close() {
         panel?.orderOut(nil)
         panel?.contentView = nil
@@ -92,11 +111,12 @@ private struct SwitcherView: View {
             ForEach(Array(model.rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 0) {
                     ForEach(row, id: \.entry.id) { item in
-                        cell(item.entry, selected: item.offset == model.selection.index)
+                        cell(item.entry, index: item.offset, selected: item.offset == model.selection.index)
                             .onTapGesture { model.onClick?(item.offset) }
                     }
                 }
             }
+            windowList
         }
         .padding(14)
         .background(
@@ -128,7 +148,85 @@ private struct SwitcherView: View {
         }
     }
 
-    private func cell(_ entry: SwitcherEntry, selected: Bool) -> some View {
+    /// 图标周围的窗口圆点：一个点一个窗口，空心表示最小化，超过 8 个位置时最后一个位置显示 “+n”。
+    @ViewBuilder
+    private func dotArc(for entry: SwitcherEntry, index: Int) -> some View {
+        if let summary = model.windows.dots(for: entry.id) {
+            let angles = DotArc.angles(slots: summary.slotCount)
+            ZStack {
+                ForEach(Array(summary.dots.enumerated()), id: \.offset) { slot, dot in
+                    let radians = angles[slot] * .pi / 180
+                    WindowDotView(colorIndex: dot.colorIndex, hollow: dot.isMinimized, size: 6)
+                        .frame(width: 14, height: 14)
+                        .contentShape(Circle())
+                        .onTapGesture { model.onClickDots?(index, slot) }
+                        .offset(x: cos(radians) * Self.dotRadius, y: sin(radians) * Self.dotRadius)
+                }
+                if summary.overflow > 0 {
+                    let radians = angles[summary.slotCount - 1] * .pi / 180
+                    Text("+\(summary.overflow)")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundStyle(PanelPalette.textSecondary)
+                        .fixedSize()
+                        .offset(x: cos(radians) * Self.dotRadius, y: sin(radians) * Self.dotRadius)
+                }
+            }
+        }
+    }
+
+    private static let dotRadius: CGFloat = 36
+
+    /// 展开的窗口列表：每行彩色圆点、标题，最小化的行尾标注。
+    @ViewBuilder
+    private var windowList: some View {
+        if let expansion = model.windows.expansion {
+            let rowHeight: CGFloat = 26
+            let visible = CGFloat(min(expansion.items.count, 8))
+            VStack(spacing: 0) {
+                Rectangle().fill(PanelPalette.divider).frame(height: 1).padding(.vertical, 6)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(expansion.items.enumerated()), id: \.offset) { offset, item in
+                                windowRow(item, selected: offset == expansion.index, height: rowHeight)
+                                    .id(offset)
+                                    .onTapGesture { model.onClickWindow?(offset) }
+                            }
+                        }
+                    }
+                    .frame(height: visible * rowHeight)
+                    .onChange(of: expansion.index) { proxy.scrollTo(expansion.index) }
+                }
+            }
+            .frame(width: 300)
+        }
+    }
+
+    private func windowRow(_ item: SwitcherWindowItem, selected: Bool, height: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            WindowDotView(colorIndex: item.colorIndex, hollow: item.isMinimized, size: 8)
+            Text(item.title)
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? accent : PanelPalette.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 4)
+            if item.isMinimized {
+                Text(L10n.text("Minimized"))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(PanelPalette.textMuted)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: height)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(selected ? accent.opacity(0.16) : Color.clear)
+        )
+        .contentShape(Rectangle())
+    }
+
+    private func cell(_ entry: SwitcherEntry, index: Int, selected: Bool) -> some View {
         VStack(spacing: 5) {
             Group {
                 if let icon = model.icons[entry.id] {
@@ -139,6 +237,8 @@ private struct SwitcherView: View {
             }
             .frame(width: 52, height: 52)
             .overlay(alignment: .bottomTrailing) { letterBadge(entry.letter, selected: selected) }
+            .overlay { dotArc(for: entry, index: index) }
+            .padding(.top, 4)
 
             Text(entry.name)
                 .font(.system(size: 11, weight: selected ? .semibold : .regular))
@@ -174,5 +274,40 @@ private struct SwitcherShake: GeometryEffect {
         let phase = sin(amount * .pi * 2)
         let fade = max(0, 1 - amount / 3)
         return ProjectionTransform(CGAffineTransform(translationX: 8 * phase * fade, y: 0))
+    }
+}
+
+
+/// 窗口颜色：8 种，深浅色外观各一套。
+enum WindowColors {
+    static let palette: [Color] = [
+        PanelPalette.dynamicHex(dark: 0x60A5FA, light: 0x2563EB),
+        PanelPalette.dynamicHex(dark: 0xFB923C, light: 0xEA580C),
+        PanelPalette.dynamicHex(dark: 0x4ADE80, light: 0x16A34A),
+        PanelPalette.dynamicHex(dark: 0xF472B6, light: 0xDB2777),
+        PanelPalette.dynamicHex(dark: 0xA78BFA, light: 0x7C3AED),
+        PanelPalette.dynamicHex(dark: 0xFACC15, light: 0xCA8A04),
+        PanelPalette.dynamicHex(dark: 0x22D3EE, light: 0x0891B2),
+        PanelPalette.dynamicHex(dark: 0xF87171, light: 0xDC2626),
+    ]
+
+    static func color(_ index: Int) -> Color {
+        palette[((index % palette.count) + palette.count) % palette.count]
+    }
+}
+
+/// 一个窗口圆点：实心，最小化的画空心（描边）。
+private struct WindowDotView: View {
+    let colorIndex: Int
+    let hollow: Bool
+    let size: CGFloat
+
+    var body: some View {
+        let color = WindowColors.color(colorIndex)
+        if hollow {
+            Circle().strokeBorder(color, lineWidth: 1.5).frame(width: size, height: size)
+        } else {
+            Circle().fill(color).frame(width: size, height: size)
+        }
     }
 }
