@@ -67,6 +67,19 @@ struct AnalyzeView: View {
             trashMessage(for: item)
         }
         .alert(
+            Text("Delete “\(model.pendingDelete?.name ?? "")” immediately?"),
+            isPresented: Binding(
+                get: { model.pendingDelete != nil },
+                set: { if !$0 { model.pendingDelete = nil } }
+            ),
+            presenting: model.pendingDelete
+        ) { _ in
+            Button("Delete Immediately", role: .destructive) { model.confirmDelete() }
+            Button("Cancel", role: .cancel) { model.pendingDelete = nil }
+        } message: { item in
+            deleteMessage(for: item)
+        }
+        .alert(
             Text(model.errorMessage ?? ""),
             isPresented: Binding(
                 get: { model.errorMessage != nil },
@@ -424,7 +437,8 @@ struct AnalyzeView: View {
                         onEnter: { model.enter($0) },
                         onShowAll: { layout = .list },
                         onReveal: { model.reveal($0) },
-                        onDelete: { model.requestTrash($0) })
+                        onTrash: { model.requestTrash($0) },
+                        onDelete: { model.requestDelete($0) })
                     if !model.items.isEmpty {
                         Rectangle()
                             .fill(PanelPalette.divider)
@@ -538,7 +552,8 @@ struct AnalyzeView: View {
                                 AnalyzeItemMenu(
                                     item: item,
                                     onReveal: { model.reveal($0) },
-                                    onDelete: { model.requestTrash($0) })
+                                    onTrash: { model.requestTrash($0) },
+                        onDelete: { model.requestDelete($0) })
                             }
                         }
                     }
@@ -644,6 +659,22 @@ struct AnalyzeView: View {
         let list = directories.map { "\($0.name)  \(sizeText($0.size))" }.joined(separator: "\n")
         return Text(
             "Folders to be moved to the Trash (\(sizeText(total)) total):\n\(list)\n\nThey contain \(item.name)’s settings, sign-in data and session history. After deleting, you’ll need to sign in again and past sessions will be gone. Make sure you no longer need them.\n\nThey can be restored until you empty the Trash."
+        )
+    }
+
+    /// 直接删除的确认正文：删的是什么、多大，并说明不能撤销。
+    private func deleteMessage(for item: AnalyzeItem) -> Text {
+        let directories = model.directories(of: item)
+        if item.url.isFileURL {
+            let path = (item.url.path as NSString).abbreviatingWithTildeInPath
+            return Text(
+                "\(sizeText(item.size)) · \(path)\n\nIt will be deleted immediately without going to the Trash. This can’t be undone."
+            )
+        }
+        let total = directories.reduce(UInt64(0)) { $0 &+ $1.size }
+        let list = directories.map { "\($0.name)  \(sizeText($0.size))" }.joined(separator: "\n")
+        return Text(
+            "Folders to be deleted immediately (\(sizeText(total)) total):\n\(list)\n\nThey won’t go to the Trash. This can’t be undone."
         )
     }
 
