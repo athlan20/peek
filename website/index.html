@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Peek — Native macOS Menu Bar System Monitor, Disk Analyzer &amp; App Uninstaller</title>
-  <meta name="description" content="A lightweight, 100% native macOS menu bar app for real-time hardware telemetry, visual disk &amp; AI Agent footprint analysis, and clean app uninstallation." />
+  <meta name="description" content="A lightweight, 100% native macOS menu bar app for real-time hardware telemetry, visual disk &amp; AI Agent footprint analysis, clean app uninstallation, annotated screenshots and a first-letter app switcher." />
   <meta name="robots" content="index, follow" />
   <meta name="google-site-verification" content="QapFFUleKklx7ui9gSBFyPp3OvtvhaZQbhiT3HITwJg" />
   <meta name="theme-color" content="#0b0f17" />
@@ -56,7 +56,7 @@
       "name": "Peek",
       "operatingSystem": "macOS 14.0 or later",
       "applicationCategory": "UtilitiesApplication",
-      "description": "A lightweight, 100% native Swift & SwiftUI macOS menu bar app for real-time hardware telemetry, visual disk & AI Agent footprint analysis, and clean app uninstallation.",
+      "description": "A lightweight, 100% native Swift & SwiftUI macOS menu bar app for real-time hardware telemetry, visual disk & AI Agent footprint analysis, clean app uninstallation, annotated screenshots and a first-letter app switcher.",
       "url": "https://peek.yuntianyou.cc/",
       "downloadUrl": "https://github.com/athlan20/peek/releases/latest",
       "screenshot": "https://peek.yuntianyou.cc/assets/storage.png",
@@ -89,13 +89,14 @@
       <a href="#top" class="brand">
         <img src="./assets/icon-512.png" alt="Peek Icon" class="brand-icon" width="32" height="32" />
         <span class="brand-name">Peek</span>
-        <span class="version-pill" id="nav-version">v0.1.7</span>
+        <span class="version-pill" id="nav-version">v0.1.11</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
         <a href="#features" data-i18n="nav.features">功能特性</a>
         <a href="#analyze" data-i18n="nav.analyze">磁盘与 Agent</a>
         <a href="#uninstall" data-i18n="nav.uninstall">应用卸载</a>
+        <a href="#modules" data-i18n="nav.modules">截图与切换</a>
         <a href="#install" data-i18n="nav.install">安装指南</a>
       </nav>
 
@@ -387,8 +388,36 @@
       </div>
     </section>
 
+    <!-- Showcase 3: Optional Modules (Screenshot & App Switcher) -->
+    <section class="section section-alt" id="modules">
+      <div class="container">
+        <div class="showcase-header reveal">
+          <span class="section-kicker kicker-amber" data-i18n="modules.kicker">MODULES · 可选效率工具</span>
+          <h2 class="section-title" data-i18n="modules.title">截图标注，按首字母切换应用</h2>
+          <p class="section-desc" data-i18n="modules.desc">
+            两个模块默认关闭，在设置或面板底栏一键开启。关闭时不注册快捷键、不申请权限、不占后台资源。
+          </p>
+        </div>
+
+        <div class="feature-trio reveal">
+          <div class="info-card">
+            <h3 data-i18n="modules.f1.title">截图与标注</h3>
+            <p data-i18n="modules.f1.desc">按 ⌘⇧2 框选区域或单击截取窗口，就地加矩形、箭头、文字、马赛克、序号和画笔，回车复制，⌘S 另存为 JPG / PNG。</p>
+          </div>
+          <div class="info-card">
+            <h3 data-i18n="modules.f2.title">按首字母切换应用</h3>
+            <p data-i18n="modules.f2.desc">替代系统 ⌘-Tab：呼出后按应用名首字母直接跳转，中文名按拼音首字母匹配，不用切输入法；按 ⌫ 顺手退出应用。</p>
+          </div>
+          <div class="info-card">
+            <h3 data-i18n="modules.f3.title">多窗口与终端标签</h3>
+            <p data-i18n="modules.f3.desc">图标左下角显示窗口数，按 ↓ 展开窗口列表，数字键 1–9 直接选窗口，Ghostty、终端标签也能直达；按 ⌫ 关闭选中的窗口。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Engineering & Security Strip -->
-    <section class="section section-alt">
+    <section class="section">
       <div class="container">
         <div class="section-header reveal">
           <span class="section-kicker kicker-blue" data-i18n="arch.kicker">原生架构与隐私安全</span>

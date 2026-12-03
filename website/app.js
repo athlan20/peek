@@ -1,16 +1,17 @@
 (() => {
   const REPO = "athlan20/peek";
   const LATEST_RELEASE_URL = `https://github.com/${REPO}/releases/latest`;
-  const FALLBACK_VERSION = "0.1.7";
+  const FALLBACK_VERSION = "0.1.11";
   const THEME_STORAGE_KEY = "peek-website-theme";
 
   const I18N = {
     zh: {
       pageTitle: "Peek — 轻量、原生的 macOS 菜单栏系统监控与清理工具",
-      pageDesc: "100% 原生 Swift & SwiftUI 打造的 macOS 菜单栏工具：实时硬件 Bento 监控面板、可视化磁盘与 AI Agent 空间分析、应用彻底卸载。",
+      pageDesc: "100% 原生 Swift & SwiftUI 打造的 macOS 菜单栏工具：实时硬件 Bento 监控面板、可视化磁盘与 AI Agent 空间分析、应用彻底卸载，以及截图标注和按首字母切换应用。",
       "nav.features": "功能特性",
       "nav.analyze": "磁盘与 Agent",
       "nav.uninstall": "应用卸载",
+      "nav.modules": "截图与切换",
       "nav.install": "安装指南",
       "nav.download": "下载",
       "theme.toLight": "切换为浅色外观",
@@ -61,6 +62,15 @@
       "uninstall.f2.desc": "系统内置应用与 Peek 自身自动加锁；运行中的应用标有运行角标并提示先退出，避免误操作。",
       "uninstall.f3.title": "先预览，统一移至废纸篓",
       "uninstall.f3.desc": "每次卸载都会完整列出即将清理的路径与体积，确认后统一移入废纸篓而非永久静默删除，随时可反悔。",
+      "modules.kicker": "MODULES · 可选效率工具",
+      "modules.title": "截图标注，按首字母切换应用",
+      "modules.desc": "两个模块默认关闭，在设置或面板底栏一键开启。关闭时不注册快捷键、不申请权限、不占后台资源。",
+      "modules.f1.title": "截图与标注",
+      "modules.f1.desc": "按 ⌘⇧2 框选区域或单击截取窗口，就地加矩形、箭头、文字、马赛克、序号和画笔，回车复制，⌘S 另存为 JPG / PNG。",
+      "modules.f2.title": "按首字母切换应用",
+      "modules.f2.desc": "替代系统 ⌘-Tab：呼出后按应用名首字母直接跳转，中文名按拼音首字母匹配，不用切输入法；按 ⌫ 顺手退出应用。",
+      "modules.f3.title": "多窗口与终端标签",
+      "modules.f3.desc": "图标左下角显示窗口数，按 ↓ 展开窗口列表，数字键 1–9 直接选窗口，Ghostty、终端标签也能直达；按 ⌫ 关闭选中的窗口。",
       "arch.kicker": "原生架构与隐私安全",
       "arch.title": "轻巧克制，把控制权完全留给你",
       "arch.p1.title": "零后台常驻开销",
@@ -101,10 +111,11 @@
     },
     en: {
       pageTitle: "Peek — Native macOS Menu Bar System Monitor, Disk Analyzer & App Uninstaller",
-      pageDesc: "A lightweight, 100% native macOS menu bar app for real-time hardware telemetry, visual disk & AI Agent footprint analysis, and clean app uninstallation.",
+      pageDesc: "A lightweight, 100% native macOS menu bar app for real-time hardware telemetry, visual disk & AI Agent footprint analysis, clean app uninstallation, annotated screenshots and a first-letter app switcher.",
       "nav.features": "Features",
       "nav.analyze": "Analyze & Agents",
       "nav.uninstall": "Uninstaller",
+      "nav.modules": "Modules",
       "nav.install": "Install",
       "nav.download": "Download",
       "theme.toLight": "Switch to light theme",
@@ -155,6 +166,15 @@
       "uninstall.f2.desc": "Locks system apps and Peek itself from accidental removal; flags running apps with a live badge and prompts you to quit them first.",
       "uninstall.f3.title": "Preview First, Trash Only",
       "uninstall.f3.desc": "Every removal previews every matched path and total reclaimed size first, then moves items to Trash—never silent permanent deletion.",
+      "modules.kicker": "MODULES · OPTIONAL TOOLS",
+      "modules.title": "Annotated Screenshots & a First-Letter App Switcher",
+      "modules.desc": "Both modules are off by default; turn them on in Settings or from the panel footer. When off, they register no shortcuts, request no permissions and use no background resources.",
+      "modules.f1.title": "Screenshots & Annotation",
+      "modules.f1.desc": "Press ⌘⇧2 to drag a region or click a window, then add rectangles, arrows, text, mosaic, numbered markers or pen strokes. Return copies; ⌘S saves as JPG / PNG.",
+      "modules.f2.title": "Switch Apps by First Letter",
+      "modules.f2.desc": "Replaces ⌘-Tab: type an app's first letter to jump to it, with Pinyin initials for Chinese names and no input-source switching. Press ⌫ to quit an app.",
+      "modules.f3.title": "Windows & Terminal Tabs",
+      "modules.f3.desc": "The window count sits at each icon's bottom-left. Press ↓ to list windows and 1–9 to pick one, including Ghostty and Terminal tabs. Press ⌫ to close the selected window.",
       "arch.kicker": "NATIVE ARCHITECTURE & PRIVACY",
       "arch.title": "Lightweight by design, completely under your control",
       "arch.p1.title": "Zero-Overhead Background",
