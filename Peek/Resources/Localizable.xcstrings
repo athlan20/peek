@@ -1249,22 +1249,6 @@
         }
       }
     },
-    "Choose…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择…"
-          }
-        }
-      }
-    },
     "Clean": {
       "localizations": {
         "en": {
@@ -1693,22 +1677,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除…"
-          }
-        }
-      }
-    },
-    "Desktop": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desktop"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "桌面"
           }
         }
       }
@@ -4705,22 +4673,6 @@
         }
       }
     },
-    "Save to": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save to"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存位置"
-          }
-        }
-      }
-    },
     "Scanned %@": {
       "localizations": {
         "en": {
@@ -5997,22 +5949,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已更新到 v%@"
-          }
-        }
-      }
-    },
-    "Use Desktop": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use Desktop"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "改回桌面"
           }
         }
       }
