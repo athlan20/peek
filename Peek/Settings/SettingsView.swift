@@ -26,11 +26,9 @@ struct SettingsView: View {
         .toolbarBackground(PanelPalette.panelBackground, for: .windowToolbar)
         .onAppear {
             model.reloadFullDiskAccess()
-            model.reloadScreenshotDirectory()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.reloadFullDiskAccess()
-            model.reloadScreenshotDirectory()
         }
     }
 
@@ -318,30 +316,6 @@ struct SettingsView: View {
                         }
                         Spacer()
                         ShortcutRecorder(combo: model.screenshotHotKey) { model.setScreenshotHotKey($0) }
-                    }
-
-                    Rectangle().fill(PanelPalette.divider).frame(height: 1)
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Save to")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(PanelPalette.textPrimary)
-                            Text(verbatim: model.screenshotSaveDirectoryTitle)
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(PanelPalette.textMuted)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        Spacer()
-                        if model.screenshotSaveDirectoryPath != nil {
-                            SettingsPillButton(title: Text("Use Desktop"), systemName: "arrow.uturn.backward") {
-                                model.resetScreenshotDirectory()
-                            }
-                        }
-                        SettingsPillButton(title: Text("Choose…"), systemName: "folder") {
-                            model.chooseScreenshotDirectory()
-                        }
                     }
                 }
             }

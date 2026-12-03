@@ -189,7 +189,7 @@ struct SettingsStore {
         }
     }
 
-    /// 用户选的保存目录；没设置返回 nil。
+    /// 上次保存截图的文件夹（设置里不再显示，只用来让存储对话框默认打开这里）；没有返回 nil。
     var screenshotSaveDirectoryPath: String? {
         get {
             guard let raw = defaults.string(forKey: Self.screenshotSaveDirectoryKey),
@@ -206,7 +206,7 @@ struct SettingsStore {
         }
     }
 
-    /// 实际使用的保存目录：用户选的（存在才用），否则桌面。
+    /// 存储对话框默认打开的文件夹：上次保存的（还存在才用），否则桌面。
     func screenshotSaveDirectory(fileManager: FileManager = .default) -> URL {
         if let path = screenshotSaveDirectoryPath {
             var isDir: ObjCBool = false
