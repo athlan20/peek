@@ -115,6 +115,8 @@ final class AnalyzeModel {
     var selection: URL?
     /// 等待二次确认移到废纸篓的条目。
     var pendingTrash: AnalyzeItem?
+    /// 等待二次确认直接删除（不进废纸篓）的条目。
+    var pendingDelete: AnalyzeItem?
     /// 移到废纸篓失败的提示。
     var errorMessage: String?
 
@@ -225,6 +227,7 @@ final class AnalyzeModel {
         oldDownloadsToken &+= 1
         selection = nil
         pendingTrash = nil
+        pendingDelete = nil
     }
 
     /// 暂停或继续当前这一层。暂停就是停在检查点上（存进缓存），继续从检查点接着扫。
@@ -704,35 +707,87 @@ final class AnalyzeModel {
         pendingTrash = item
     }
 
+    /// 右键菜单"直接删除"：选中它，确认后不经过废纸篓直接删掉，不能撤销。
+    func requestDelete(_ item: AnalyzeItem) {
+        guard !directories(of: item).isEmpty else { return }
+        selection = item.url
+        pendingDelete = item
+    }
+
+    /// 二次确认后直接删除。删除在后台线程做；成功的立刻从各层列表里去掉并扣减上层大小，失败的留着并提示。
+    func confirmDelete() {
+        guard let item = pendingDelete else { return }
+        pendingDelete = nil
+        Task { [weak self] in await self?.performDelete(item) }
+    }
+
+    /// 直接删除的实际执行（测试直接调它）。
+    func performDelete(_ item: AnalyzeItem) async {
+        var failed = false
+        for directory in directories(of: item) {
+            let url = directory.url
+            let ok = await Task.detached(priority: .userInitiated) { Self.removePermanently(url) }.value
+            if ok { forget(directory) } else { failed = true }
+        }
+        finishAgentBlock(item)
+        if failed {
+            errorMessage = L10n.text("Couldn’t delete the item.")
+        }
+    }
+
+    /// 路径合法，且不是家目录、系统目录这类受保护的路径。
+    nonisolated static func isDeletable(_ url: URL) -> Bool {
+        guard let path = CleanGuard.normalized(url.standardizedFileURL.path) else { return false }
+        return !CleanGuard.protectedExact(home: homeURL.path).contains(path)
+    }
+
+    /// 后台线程里直接删。系统目录、家目录等受保护的路径不删。
+    nonisolated static func removePermanently(_ url: URL) -> Bool {
+        guard isDeletable(url) else { return false }
+        do {
+            try FileManager.default.removeItem(at: url)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Agent 块的目录都移走了，块本身也去掉。
+    private func finishAgentBlock(_ item: AnalyzeItem) {
+        guard let agentID = AnalyzeAgentScan.agentID(from: item.url), agentPaths[agentID]?.isEmpty != false else { return }
+        mutateStack(.agents) { stack in
+            for index in stack.indices { stack[index].items.removeAll { $0.url == item.url } }
+        }
+        cache.agents?.agents.removeAll { $0.url == item.url }
+        persist()
+        if selection == item.url { selection = nil }
+    }
+
     /// 二次确认后执行。只移到废纸篓，可以直接从废纸篓恢复。Agent 块会把它的目录逐个移走。
     func confirmTrash() {
         guard let item = pendingTrash else { return }
         pendingTrash = nil
+        Task { [weak self] in await self?.performTrash(item) }
+    }
+
+    /// 移到废纸篓的实际执行（后台线程做，成功的才从视图去掉）。
+    func performTrash(_ item: AnalyzeItem) async {
         var failed = false
         for directory in directories(of: item) {
-            do {
-                try FileManager.default.trashItem(at: directory.url, resultingItemURL: nil)
-                forget(directory)
-            } catch {
-                failed = true
-            }
+            let url = directory.url
+            let ok = await Task.detached(priority: .userInitiated) {
+                (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil
+            }.value
+            if ok { forget(directory) } else { failed = true }
         }
-        // Agent 块的目录都移走了，块本身也去掉。
-        if let agentID = AnalyzeAgentScan.agentID(from: item.url), agentPaths[agentID]?.isEmpty != false {
-            mutateStack(.agents) { stack in
-                for index in stack.indices { stack[index].items.removeAll { $0.url == item.url } }
-            }
-            cache.agents?.agents.removeAll { $0.url == item.url }
-            persist()
-            if selection == item.url { selection = nil }
-        }
+        finishAgentBlock(item)
         if failed {
             errorMessage = L10n.text("Couldn’t move the item to the Trash.")
         }
     }
 
     /// 从各个列表里去掉已经移走的条目，并把包含它的条目和上级目录的总量减掉（两页都要改）。
-    private func forget(_ item: AnalyzeItem) {
+    func forget(_ item: AnalyzeItem) {
         let url = item.url
         let childPrefix = url.path + "/"
         let home = Self.homeURL

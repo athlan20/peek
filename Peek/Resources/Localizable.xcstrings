@@ -6704,6 +6704,86 @@
           }
         }
       }
+    },
+    "Delete Immediately": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Immediately"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直接删除"
+          }
+        }
+      }
+    },
+    "Delete “%@” immediately?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@” immediately?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直接删除“%@”？"
+          }
+        }
+      }
+    },
+    "%@ · %@\n\nIt will be deleted immediately without going to the Trash. This can’t be undone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@\n\nIt will be deleted immediately without going to the Trash. This can’t be undone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@\n\n将直接删除，不会进入废纸篓，无法撤销。"
+          }
+        }
+      }
+    },
+    "Folders to be deleted immediately (%@ total):\n%@\n\nThey won’t go to the Trash. This can’t be undone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders to be deleted immediately (%@ total):\n%@\n\nThey won’t go to the Trash. This can’t be undone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将直接删除的文件夹（共 %@）：\n%@\n\n不会进入废纸篓，无法撤销。"
+          }
+        }
+      }
+    },
+    "Couldn’t delete the item.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t delete the item."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法删除该项目。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

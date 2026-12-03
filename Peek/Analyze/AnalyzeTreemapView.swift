@@ -15,6 +15,7 @@ struct AnalyzeTreemapView: View {
     let onShowAll: () -> Void
     /// 右键菜单：在访达中显示、删除（移到废纸篓，先确认）。
     let onReveal: (AnalyzeItem) -> Void
+    let onTrash: (AnalyzeItem) -> Void
     let onDelete: (AnalyzeItem) -> Void
 
     private let home = AnalyzeModel.homeURL
@@ -44,7 +45,7 @@ struct AnalyzeTreemapView: View {
             },
             menu: { entry in
                 if let item = item(for: entry) {
-                    AnalyzeItemMenu(item: item, onReveal: onReveal, onDelete: onDelete)
+                    AnalyzeItemMenu(item: item, onReveal: onReveal, onTrash: onTrash, onDelete: onDelete)
                 }
             },
             bentoStyle: true)
@@ -92,12 +93,14 @@ struct AnalyzeTreemapView: View {
 struct AnalyzeItemMenu: View {
     let item: AnalyzeItem
     let onReveal: (AnalyzeItem) -> Void
+    let onTrash: (AnalyzeItem) -> Void
     let onDelete: (AnalyzeItem) -> Void
 
     var body: some View {
         Button("Reveal in Finder") { onReveal(item) }
         Divider()
-        Button("Delete…", role: .destructive) { onDelete(item) }
+        Button("Move to Trash", role: .destructive) { onTrash(item) }
+        Button("Delete Immediately", role: .destructive) { onDelete(item) }
     }
 }
 
