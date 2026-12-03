@@ -108,11 +108,13 @@ enum AnalyzeScanner {
         root: URL,
         resume: AnalyzeScanCheckpoint? = nil,
         retainThreshold: UInt64? = nil,
+        retainLimit: Int = maxRetainedItems,
         progress: (@Sendable (AnalyzeScanProgress) -> Void)? = nil,
         isCancelled: @escaping @Sendable () -> Bool = { false }
     ) -> AnalyzeScanResult {
         var walker = Walker(collectLargeFiles: true, progress: progress, isCancelled: isCancelled)
         walker.retainThreshold = retainThreshold
+        walker.retainLimit = retainLimit
         var result = AnalyzeScanResult()
 
         guard let entries = walker.list(root) else {
@@ -258,8 +260,12 @@ private struct Walker {
 
     /// 留下大目录的子项列表，供进入子目录时直接用。
     var retainThreshold: UInt64?
+    var retainLimit = AnalyzeScanner.maxRetainedItems
     private(set) var retained: [String: [AnalyzeItem]] = [:]
     private var retainedCount = 0
+    /// 按目录深度记下留存的路径。超出条数上限时先丢最深的：深度优先遍历里深层目录先量完，
+    /// 不腾位置的话额度会被深层占满，用户最先点进去的浅层目录反而没留下。
+    private var retainedByDepth: [Int: [String]] = [:]
 
     /// 给进度附上当前目录子项的中途快照，参数是到目前为止量到的总字节数。
     var snapshot: ((UInt64) -> [AnalyzeItem])?
@@ -352,13 +358,8 @@ private struct Walker {
                         size: child.bytes, isInaccessible: !child.accessible))
                 }
             }
-            if collecting, !cancelled, let retainThreshold, total >= retainThreshold,
-                retainedCount + childItems.count <= AnalyzeScanner.maxRetainedItems {
-                childItems.sort { lhs, rhs in
-                    lhs.size == rhs.size ? lhs.name < rhs.name : lhs.size > rhs.size
-                }
-                retainedCount += childItems.count
-                retained[url.standardizedFileURL.path] = childItems
+            if collecting, !cancelled, let retainThreshold, total >= retainThreshold {
+                retain(childItems, for: url.standardizedFileURL.path)
             }
             return Measurement(bytes: total, accessible: !cancelled)
         }
@@ -385,6 +386,25 @@ private struct Walker {
                     isInaccessible: false))
         }
         return Measurement(bytes: bytes, accessible: !cancelled)
+    }
+
+    /// 留下一个目录的子项列表；条数超上限时先腾掉比它更深的目录，腾不出就不留。
+    private mutating func retain(_ items: [AnalyzeItem], for path: String) {
+        let limit = retainLimit
+        guard items.count <= limit else { return }
+        let depth = path.split(separator: "/").count
+        while retainedCount + items.count > limit {
+            guard let deepest = retainedByDepth.keys.max(), deepest > depth,
+                let victim = retainedByDepth[deepest]?.popLast() else { return }
+            if retainedByDepth[deepest]?.isEmpty == true { retainedByDepth[deepest] = nil }
+            retainedCount -= retained.removeValue(forKey: victim)?.count ?? 0
+        }
+        let sorted = items.sorted { lhs, rhs in
+            lhs.size == rhs.size ? lhs.name < rhs.name : lhs.size > rhs.size
+        }
+        retained[path] = sorted
+        retainedByDepth[depth, default: []].append(path)
+        retainedCount += sorted.count
     }
 
     mutating func reportProgress(force: Bool = false) {
