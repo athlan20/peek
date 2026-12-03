@@ -5,7 +5,7 @@
 # 系统按"Bundle ID + 签名"记住屏幕录制、完全磁盘访问等授权。临时签名每次构建都会变，
 # 同一个 Bundle ID 散落多份也会让系统设置里的开关对不上。所以测试版一律：
 #   1. 用 Peek Self-Signed 签名（Config/Signing.local.xcconfig，不进版本库，没有就自动建）
-#   2. 只从 ~/Applications/Peek Dev.app 运行，每次覆盖
+#   2. 只从 ~/Applications/Peek Dev.app 运行，每次覆盖；构建目录里的原件复制后删掉
 # 这样授权一次，之后重新构建都不用再授权。证书见 docs/signing.md。
 
 set -euo pipefail
@@ -54,6 +54,9 @@ done
 mkdir -p "$(dirname "$dest")"
 rm -rf "$dest"
 ditto "$built" "$dest"
+# 删掉构建目录里的原件：同一个 Bundle ID 只留一份，免得 Spotlight、系统设置里选错。
+# 中间产物还在，下次构建只是重新打包。
+rm -rf "$built"
 echo "已安装：${dest}（来自 ${dir}）"
 
 [ "$open_after" = 1 ] && open "$dest"
