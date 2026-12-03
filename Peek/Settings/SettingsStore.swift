@@ -13,6 +13,7 @@ import Foundation
 /// - `modules.<id>.enabled`：功能模块开关，缺省关闭（旧数据没有这个键，所以全部关闭）。
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
 /// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
+/// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌘-Tab（接管系统切换器）。
 ///
 /// `UserDefaults` 可注入，测试里用临时 suite。
 struct SettingsStore {
@@ -25,6 +26,7 @@ struct SettingsStore {
     static let screenshotHotKeyCodeKey = "screenshot.hotkey.keyCode"
     static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
     static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
+    static let switcherTriggerKey = "switcher.trigger"
 
     /// 面板打开时可选的采样间隔（秒）。
     static let refreshIntervalOptions = [1, 3, 5, 10]
@@ -167,6 +169,21 @@ struct SettingsStore {
 
     func setModule(_ id: String, enabled: Bool) {
         defaults.set(enabled, forKey: Self.moduleKey(id))
+    }
+
+    // MARK: - 应用切换
+
+    /// 没有或不是有效值时回退到 ⌘-Tab。
+    var switcherTrigger: SwitcherTrigger {
+        get {
+            guard let raw = defaults.string(forKey: Self.switcherTriggerKey),
+                  let trigger = SwitcherTrigger(rawValue: raw)
+            else { return .commandTab }
+            return trigger
+        }
+        nonmutating set {
+            defaults.set(newValue.rawValue, forKey: Self.switcherTriggerKey)
+        }
     }
 
     // MARK: - 截图
