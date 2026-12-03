@@ -1281,6 +1281,22 @@
         }
       }
     },
+    "Report an Issue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report an Issue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反馈问题"
+          }
+        }
+      }
+    },
     "Check that Peek can write to the chosen folder.": {
       "localizations": {
         "en": {

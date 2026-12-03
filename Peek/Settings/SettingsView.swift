@@ -9,6 +9,7 @@ struct SettingsView: View {
     private var menuBarMetricManager: MenuBarMetricManager = .shared
 
     private static let sponsorURL = URL(string: "https://peek.yuntianyou.cc/#sponsor")!
+    private static let issuesURL = URL(string: "https://github.com/athlan20/peek/issues/new")!
 
     var body: some View {
         ScrollView {
@@ -516,6 +517,15 @@ struct SettingsView: View {
                 }
                 .toggleStyle(.switch)
                 .tint(PanelPalette.cpuAccent)
+
+                Rectangle().fill(PanelPalette.divider).frame(height: 1)
+
+                HStack {
+                    SettingsLinkButton(title: Text("Report an Issue"), systemName: "arrow.up.right") {
+                        NSWorkspace.shared.open(Self.issuesURL)
+                    }
+                    Spacer()
+                }
             }
             .padding(2)
         }
@@ -691,6 +701,29 @@ private struct SettingsPillButton: View {
                         isHovered ? PanelPalette.controlBorderHover : PanelPalette.controlBorder,
                         lineWidth: 1)
             }
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+    }
+}
+
+/// 文字链接样式的按钮，用于不需要底色和边框的次要入口（如反馈问题）。
+private struct SettingsLinkButton: View {
+    let title: Text
+    let systemName: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                title
+                    .font(.system(size: 11.5, weight: .medium))
+                Image(systemName: systemName)
+                    .font(.system(size: 9.5, weight: .semibold))
+            }
+            .foregroundStyle(isHovered ? PanelPalette.textPrimary : PanelPalette.cpuAccent)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
