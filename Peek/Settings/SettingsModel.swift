@@ -28,8 +28,15 @@ final class SettingsModel {
     /// 上一次改快捷键因被占用失败了，设置里显示一行说明。
     private(set) var screenshotHotKeyConflict = false
 
+    /// 功能模块：应用切换。
+    var switcherEnabled: Bool { FeatureModules.shared.isEnabled(SwitcherModule.moduleID) }
+    private(set) var switcherTrigger: SwitcherTrigger
+    /// 辅助功能权限。窗口出现和重新成为前台时刷新。
+    private(set) var accessibilityTrusted = AccessibilityPermission.isTrusted
+
     init(store: SettingsStore = SettingsStore()) {
         self.store = store
+        self.switcherTrigger = store.switcherTrigger
         self.screenshotHotKey = store.screenshotHotKey
         self.whitelist = store.whitelist
         self.projectRoots = store.projectRoots
@@ -115,6 +122,32 @@ final class SettingsModel {
         guard combo.isValid else { return }
         screenshotHotKeyConflict = !ScreenshotModule.shared.rebindHotKey(combo)
         screenshotHotKey = store.screenshotHotKey
+    }
+
+    // MARK: - 功能模块：应用切换
+
+    func setSwitcherEnabled(_ enabled: Bool) {
+        FeatureModules.shared.setEnabled(SwitcherModule.moduleID, enabled)
+        reloadAccessibility()
+        if enabled { SwitcherModule.shared.promptForPermissionIfNeeded() }
+        reloadAccessibility()
+    }
+
+    func setSwitcherTrigger(_ trigger: SwitcherTrigger) {
+        if switcherEnabled {
+            SwitcherModule.shared.setTrigger(trigger)
+        } else {
+            store.switcherTrigger = trigger
+        }
+        switcherTrigger = store.switcherTrigger
+    }
+
+    func reloadAccessibility() {
+        accessibilityTrusted = AccessibilityPermission.isTrusted
+    }
+
+    func openAccessibilitySettings() {
+        SwitcherModule.openAccessibilitySettings()
     }
 
     // MARK: - 选择文件
