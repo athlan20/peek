@@ -104,7 +104,7 @@ struct ScreenshotToolbarView: View {
             separator
             iconButton("xmark", help: "Cancel (Esc)", action: actions.cancel)
             iconButton("square.and.arrow.down", help: "Save (⌘S)", action: actions.save)
-            iconButton("checkmark", help: "Copy and finish (↩)", tint: accent, action: actions.copy)
+            iconButton("doc.on.doc", help: "Copy and finish (↩)", tint: accent, action: actions.copy)
         }
         .padding(.horizontal, Self.padding)
         .frame(width: Self.size.width, height: Self.size.height)
@@ -137,6 +137,9 @@ struct ScreenshotToolbarView: View {
                     }
                 }
                 .opacity(enabled ? 1 : 0.35)
+                // 可点范围撑满工具栏高度，点偏一点也算点中。
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -156,6 +159,8 @@ struct ScreenshotToolbarView: View {
                 .overlay {
                     if selected { Circle().strokeBorder(accent, lineWidth: 1.5) }
                 }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(Self.colorHelp(color))
@@ -170,6 +175,8 @@ struct ScreenshotToolbarView: View {
                 .fill(selected ? accent : PanelPalette.textSecondary)
                 .frame(width: CGFloat(4 + level * 3), height: CGFloat(4 + level * 3))
                 .frame(width: Self.levelWidth, height: 22)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(level == 0 ? "Thin" : level == 1 ? "Medium" : "Thick")
@@ -178,9 +185,7 @@ struct ScreenshotToolbarView: View {
     private static func colorHelp(_ color: AnnotationColor) -> LocalizedStringKey {
         switch color {
         case .red: "Red"
-        case .yellow: "Yellow"
         case .green: "Green"
-        case .blue: "Blue"
         case .white: "White"
         case .black: "Black"
         }

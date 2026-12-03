@@ -444,12 +444,22 @@ final class ScreenshotSession {
 
     func setColor(_ color: AnnotationColor) {
         editor.style.color = color
+        selectPenIfIdle()
         applyStyleToSelected()
     }
 
     func setLevel(_ level: Int) {
         editor.style.level = level
+        selectPenIfIdle()
         applyStyleToSelected()
+    }
+
+    /// 没选工具时改颜色/粗细，说明要开始画：自动选上画笔，省得再去点工具。
+    /// 选中了已有标注时不切，那是在改它的样式。
+    private func selectPenIfIdle() {
+        guard editor.tool == nil, selectedID == nil else { return }
+        commitPendingText()
+        editor.tool = .pen
     }
 
     private func applyStyleToSelected() {
@@ -550,10 +560,20 @@ final class ScreenshotSession {
             if let tiff = NSBitmapImageRep(cgImage: image).tiffRepresentation {
                 pasteboard.setData(tiff, forType: .tiff)
             }
+            let toastCenter = selectionCenterOnScreen()
             close()
+            if let toastCenter { ScreenshotToast.show("Copied to Clipboard", at: toastCenter) }
         case .save:
             saveWithPanel(image, scale: base.scale)
         }
+    }
+
+    /// 选区中心的屏幕坐标，复制提示显示在这里。
+    private func selectionCenterOnScreen() -> CGPoint? {
+        guard let selection, let index = selectionScreen, screens.indices.contains(index) else { return nil }
+        let entry = screens[index]
+        let rect = entry.panel.convertToScreen(entry.view.convert(selection, to: nil))
+        return CGPoint(x: rect.midX, y: rect.midY)
     }
 
     /// 弹出系统存储对话框：默认打开上次保存的文件夹，默认名 `peekshot_时间戳.jpg`。
