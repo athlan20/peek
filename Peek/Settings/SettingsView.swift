@@ -26,9 +26,11 @@ struct SettingsView: View {
         .toolbarBackground(PanelPalette.panelBackground, for: .windowToolbar)
         .onAppear {
             model.reloadFullDiskAccess()
+            model.reloadAccessibility()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.reloadFullDiskAccess()
+            model.reloadAccessibility()
         }
     }
 
@@ -318,9 +320,77 @@ struct SettingsView: View {
                         ShortcutRecorder(combo: model.screenshotHotKey) { model.setScreenshotHotKey($0) }
                     }
                 }
+
+                Rectangle().fill(PanelPalette.divider).frame(height: 1)
+                switcherSection
             }
             .padding(2)
         }
+    }
+
+    private var switcherSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(isOn: switcherEnabledSelection) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("App Switcher")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(PanelPalette.textPrimary)
+                        Text("Hold the shortcut and press a letter to jump to an app by its first letter")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(PanelPalette.textMuted)
+                    }
+                }
+                .toggleStyle(.switch)
+                .tint(PanelPalette.cpuAccent)
+            }
+
+            if model.switcherEnabled {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Switcher shortcut")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(PanelPalette.textPrimary)
+                        if model.switcherTrigger == .commandTab {
+                            Text("Replaces the system ⌘ Tab switcher.")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(PanelPalette.textMuted)
+                        }
+                    }
+                    Spacer()
+                    Picker("", selection: switcherTriggerSelection) {
+                        ForEach(SwitcherTrigger.allCases) { trigger in
+                            Text(trigger.displayString).tag(trigger)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 130)
+                }
+
+                if !model.accessibilityTrusted {
+                    Text("Accessibility permission is not granted yet. The shortcut stays inactive until you allow Peek.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(PanelPalette.thermalAccent)
+                        .fixedSize(horizontal: false, vertical: true)
+                    SettingsPillButton(title: Text("Open System Settings"), systemName: "lock.open") {
+                        model.openAccessibilitySettings()
+                    }
+                }
+            }
+        }
+    }
+
+    private var switcherEnabledSelection: Binding<Bool> {
+        Binding(
+            get: { model.switcherEnabled },
+            set: { model.setSwitcherEnabled($0) })
+    }
+
+    private var switcherTriggerSelection: Binding<SwitcherTrigger> {
+        Binding(
+            get: { model.switcherTrigger },
+            set: { model.setSwitcherTrigger($0) })
     }
 
     private var screenshotEnabledSelection: Binding<Bool> {
