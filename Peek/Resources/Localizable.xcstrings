@@ -849,22 +849,6 @@
         }
       }
     },
-    "Blue": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blue"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "蓝"
-          }
-        }
-      }
-    },
     "Browser Caches": {
       "localizations": {
         "en": {
@@ -1501,6 +1485,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制地址"
+          }
+        }
+      }
+    },
+    "Copied to Clipboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied to Clipboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制到剪贴板"
           }
         }
       }
@@ -6269,22 +6269,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "开启完全磁盘访问后，Peek 在磁盘分析与卸载时可以准确统计受保护目录。"
-          }
-        }
-      }
-    },
-    "Yellow": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yellow"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "黄"
           }
         }
       }

@@ -94,18 +94,34 @@ final class OverlayView: NSView, NSTextFieldDelegate {
         updateCursor(at: convert(event.locationInWindow, from: nil))
     }
 
+    /// 这次按下落在工具栏上（按钮间隙、内边距）：整次点击都不交给会话，
+    /// 否则会被当成“选区外单击”，清掉选区和所有标注。
+    private var clickOnToolbar = false
+
+    private func isOnToolbar(_ point: CGPoint) -> Bool {
+        !toolbarHost.isHidden && toolbarHost.frame.contains(point)
+    }
+
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        session?.mouseDown(screen: index, point: convert(event.locationInWindow, from: nil), clickCount: event.clickCount)
+        let p = convert(event.locationInWindow, from: nil)
+        clickOnToolbar = isOnToolbar(p)
+        guard !clickOnToolbar else { return }
+        session?.mouseDown(screen: index, point: p, clickCount: event.clickCount)
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard !clickOnToolbar else { return }
         let p = convert(event.locationInWindow, from: nil)
         session?.mouseDragged(screen: index, point: p)
         updateCursor(at: p)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if clickOnToolbar {
+            clickOnToolbar = false
+            return
+        }
         session?.mouseUp(screen: index, point: convert(event.locationInWindow, from: nil))
     }
 

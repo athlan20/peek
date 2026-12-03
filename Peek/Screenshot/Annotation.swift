@@ -4,16 +4,14 @@ import Foundation
 
 /// 标注可选颜色。固定色，不随皮肤变化。
 enum AnnotationColor: String, CaseIterable, Identifiable {
-    case red, yellow, green, blue, white, black
+    case red, green, white, black
 
     var id: String { rawValue }
 
     var rgb: (r: CGFloat, g: CGFloat, b: CGFloat) {
         switch self {
         case .red: (1.00, 0.231, 0.188)
-        case .yellow: (1.00, 0.800, 0.00)
         case .green: (0.204, 0.780, 0.349)
-        case .blue: (0.039, 0.518, 1.00)
         case .white: (1, 1, 1)
         case .black: (0.07, 0.07, 0.07)
         }
@@ -25,7 +23,7 @@ enum AnnotationColor: String, CaseIterable, Identifiable {
     /// 画在这个颜色底上的文字该用什么颜色（序号数字）。
     var contrastCGColor: CGColor {
         switch self {
-        case .yellow, .white: CGColor(srgbRed: 0.07, green: 0.07, blue: 0.07, alpha: 1)
+        case .white: CGColor(srgbRed: 0.07, green: 0.07, blue: 0.07, alpha: 1)
         default: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
         }
     }
