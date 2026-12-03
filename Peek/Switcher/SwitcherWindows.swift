@@ -35,6 +35,8 @@ struct WindowItem<Key: Equatable> {
 }
 
 extension WindowItem: Equatable where Key: Equatable {}
+extension WindowItem: Sendable where Key: Sendable {}
+extension WindowDescriptor: Sendable where Key: Sendable {}
 
 enum WindowPalette {
     /// 颜色种数。
