@@ -449,6 +449,38 @@
         }
       }
     },
+    "Accessibility permission is not granted yet. The shortcut stays inactive until you allow Peek.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility permission is not granted yet. The shortcut stays inactive until you allow Peek."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未授予辅助功能权限，授权前快捷键不会生效。"
+          }
+        }
+      }
+    },
+    "Accessibility permission needed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility permission needed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要辅助功能权限"
+          }
+        }
+      }
+    },
     "AI": {
       "localizations": {
         "en": {
@@ -605,6 +637,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "App 正在运行"
+          }
+        }
+      }
+    },
+    "App Switcher": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Switcher"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用切换"
+          }
+        }
+      }
+    },
+    "App switcher is off. Click to turn on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App switcher is off. Click to turn on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用切换已关闭，点击开启"
+          }
+        }
+      }
+    },
+    "App switcher is on (%@). Click to turn off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App switcher is on (%@). Click to turn off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用切换已开启（%@），点击关闭"
           }
         }
       }
@@ -2241,6 +2321,22 @@
         }
       }
     },
+    "Hold the shortcut and press a letter to jump to an app by its first letter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold the shortcut and press a letter to jump to an app by its first letter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住快捷键再按字母，按应用名首字母直接跳到该应用，⌫ 可退出"
+          }
+        }
+      }
+    },
     "HOT": {
       "localizations": {
         "en": {
@@ -3745,6 +3841,22 @@
         }
       }
     },
+    "Peek uses Accessibility only to recognize the app switcher shortcut and the keys you press while the switcher is open. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek uses Accessibility only to recognize the app switcher shortcut and the keys you press while the switcher is open. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek 只用辅助功能识别应用切换快捷键，以及切换面板打开期间按下的键，不会记录或上传任何内容。\n\n请在“系统设置 → 隐私与安全性 → 辅助功能”里打开 Peek，授权后立即生效，不用重启。"
+          }
+        }
+      }
+    },
     "POWER": {
       "localizations": {
         "en": {
@@ -4413,6 +4525,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "清理超过 30 天的窗口状态"
+          }
+        }
+      }
+    },
+    "Replaces the system ⌘ Tab switcher.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces the system ⌘ Tab switcher."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会接管系统的 ⌘ Tab 切换器。"
           }
         }
       }
@@ -5133,6 +5261,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "交换内存：%@"
+          }
+        }
+      }
+    },
+    "Switcher shortcut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switcher shortcut"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "呼出快捷键"
           }
         }
       }

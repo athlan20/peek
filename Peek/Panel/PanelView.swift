@@ -136,6 +136,21 @@ struct PanelView: View {
                     ? Text("Screenshot is on (\(SettingsStore().screenshotHotKey.displayString)). Click to turn off.")
                     : Text("Screenshot is off. Click to turn on."))
 
+            PanelToolbarIconButton(
+                systemName: "command",
+                label: Text("App Switcher"),
+                isOn: modules.isEnabled(SwitcherModule.moduleID)
+            ) {
+                let id = SwitcherModule.moduleID
+                let enable = !modules.isEnabled(id)
+                modules.setEnabled(id, enable)
+                if enable { SwitcherModule.shared.promptForPermissionIfNeeded() }
+            }
+            .help(
+                modules.isEnabled(SwitcherModule.moduleID)
+                    ? Text("App switcher is on (\(SettingsStore().switcherTrigger.displayString)). Click to turn off.")
+                    : Text("App switcher is off. Click to turn on."))
+
             Spacer()
 
             if let release = updater.availableRelease {
