@@ -231,11 +231,11 @@ final class SwitcherTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let store = SettingsStore(defaults: defaults)
         XCTAssertFalse(store.isModuleEnabled("switcher"))
-        XCTAssertEqual(store.switcherTrigger, .optionTab)
-        store.switcherTrigger = .commandTab
         XCTAssertEqual(store.switcherTrigger, .commandTab)
-        defaults.set("bogus", forKey: SettingsStore.switcherTriggerKey)
+        store.switcherTrigger = .optionTab
         XCTAssertEqual(store.switcherTrigger, .optionTab)
+        defaults.set("bogus", forKey: SettingsStore.switcherTriggerKey)
+        XCTAssertEqual(store.switcherTrigger, .commandTab)
     }
 
     @MainActor

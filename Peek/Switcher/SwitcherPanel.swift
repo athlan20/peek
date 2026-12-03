@@ -114,6 +114,20 @@ private struct SwitcherView: View {
         }
     }
 
+    /// 图标右下角的跳转字母，提示按哪个键能选中它。
+    @ViewBuilder
+    private func letterBadge(_ letter: Character?, selected: Bool) -> some View {
+        if let letter {
+            Text(String(letter))
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(selected ? Color.white : PanelPalette.textSecondary)
+                .frame(minWidth: 18, minHeight: 18)
+                .background(Circle().fill(selected ? accent : PanelPalette.overlayBackground))
+                .overlay(Circle().strokeBorder(selected ? Color.clear : PanelPalette.divider, lineWidth: 1))
+                .offset(x: 4, y: 4)
+        }
+    }
+
     private func cell(_ entry: SwitcherEntry, selected: Bool) -> some View {
         VStack(spacing: 5) {
             Group {
@@ -124,6 +138,7 @@ private struct SwitcherView: View {
                 }
             }
             .frame(width: 52, height: 52)
+            .overlay(alignment: .bottomTrailing) { letterBadge(entry.letter, selected: selected) }
 
             Text(entry.name)
                 .font(.system(size: 11, weight: selected ? .semibold : .regular))

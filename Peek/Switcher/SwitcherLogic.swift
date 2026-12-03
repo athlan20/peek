@@ -223,7 +223,7 @@ struct SwitcherKeyMachine {
     /// 已吞掉 keyDown 的按键，对应的 keyUp 也要吞掉。
     private var swallowedDown = Set<Int>()
 
-    init(trigger: SwitcherTrigger = .optionTab) {
+    init(trigger: SwitcherTrigger = .commandTab) {
         self.trigger = trigger
     }
 

@@ -13,7 +13,7 @@ import Foundation
 /// - `modules.<id>.enabled`：功能模块开关，缺省关闭（旧数据没有这个键，所以全部关闭）。
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
 /// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
-/// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌥-Tab。
+/// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌘-Tab（接管系统切换器）。
 ///
 /// `UserDefaults` 可注入，测试里用临时 suite。
 struct SettingsStore {
@@ -173,12 +173,12 @@ struct SettingsStore {
 
     // MARK: - 应用切换
 
-    /// 没有或不是有效值时回退到 ⌥-Tab。
+    /// 没有或不是有效值时回退到 ⌘-Tab。
     var switcherTrigger: SwitcherTrigger {
         get {
             guard let raw = defaults.string(forKey: Self.switcherTriggerKey),
                   let trigger = SwitcherTrigger(rawValue: raw)
-            else { return .optionTab }
+            else { return .commandTab }
             return trigger
         }
         nonmutating set {
