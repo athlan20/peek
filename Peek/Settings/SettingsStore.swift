@@ -14,7 +14,6 @@ import Foundation
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
 /// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
 /// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌘-Tab（接管系统切换器）。
-/// - `findCursor.hotkey.keyCode` / `findCursor.hotkey.modifiers`：找鼠标快捷键，缺省 ⌃⌥⌘M。
 /// - `switcher.expandDelayMs`：应用切换自动展开窗口列表的延迟（毫秒，200–1000），缺省 400。
 ///
 /// `UserDefaults` 可注入，测试里用临时 suite。
@@ -29,8 +28,6 @@ struct SettingsStore {
     static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
     static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
     static let switcherTriggerKey = "switcher.trigger"
-    static let findCursorHotKeyCodeKey = "findCursor.hotkey.keyCode"
-    static let findCursorHotKeyModifiersKey = "findCursor.hotkey.modifiers"
     static let switcherExpandDelayKey = "switcher.expandDelayMs"
 
     /// 面板打开时可选的采样间隔（秒）。
@@ -204,47 +201,23 @@ struct SettingsStore {
         }
     }
 
-    // MARK: - 快捷键
-
-    /// 没有或无效（不含 ⌘⌃⌥ 之一）时回退默认值。
-    private func hotKey(codeKey: String, modifiersKey: String, fallback: KeyCombo) -> KeyCombo {
-        guard defaults.object(forKey: codeKey) != nil, defaults.object(forKey: modifiersKey) != nil
-        else { return fallback }
-        let combo = KeyCombo(
-            keyCode: UInt32(max(0, defaults.integer(forKey: codeKey))),
-            modifiers: UInt32(max(0, defaults.integer(forKey: modifiersKey))))
-        return combo.isValid ? combo : fallback
-    }
-
-    private func setHotKey(_ combo: KeyCombo, codeKey: String, modifiersKey: String) {
-        guard combo.isValid else { return }
-        defaults.set(Int(combo.keyCode), forKey: codeKey)
-        defaults.set(Int(combo.modifiers), forKey: modifiersKey)
-    }
-
-    // MARK: - 找鼠标
-
-    /// 缺省 ⌃⌥⌘M。
-    var findCursorHotKey: KeyCombo {
-        get {
-            hotKey(codeKey: Self.findCursorHotKeyCodeKey, modifiersKey: Self.findCursorHotKeyModifiersKey,
-                   fallback: .findCursorDefault)
-        }
-        nonmutating set {
-            setHotKey(newValue, codeKey: Self.findCursorHotKeyCodeKey, modifiersKey: Self.findCursorHotKeyModifiersKey)
-        }
-    }
-
     // MARK: - 截图
 
-    /// 缺省 ⌘⇧2。
+    /// 没有或无效（不含 ⌘⌃⌥ 之一）时回退默认 ⌘⇧2。
     var screenshotHotKey: KeyCombo {
         get {
-            hotKey(codeKey: Self.screenshotHotKeyCodeKey, modifiersKey: Self.screenshotHotKeyModifiersKey,
-                   fallback: .screenshotDefault)
+            guard defaults.object(forKey: Self.screenshotHotKeyCodeKey) != nil,
+                  defaults.object(forKey: Self.screenshotHotKeyModifiersKey) != nil
+            else { return .screenshotDefault }
+            let combo = KeyCombo(
+                keyCode: UInt32(max(0, defaults.integer(forKey: Self.screenshotHotKeyCodeKey))),
+                modifiers: UInt32(max(0, defaults.integer(forKey: Self.screenshotHotKeyModifiersKey))))
+            return combo.isValid ? combo : .screenshotDefault
         }
         nonmutating set {
-            setHotKey(newValue, codeKey: Self.screenshotHotKeyCodeKey, modifiersKey: Self.screenshotHotKeyModifiersKey)
+            guard newValue.isValid else { return }
+            defaults.set(Int(newValue.keyCode), forKey: Self.screenshotHotKeyCodeKey)
+            defaults.set(Int(newValue.modifiers), forKey: Self.screenshotHotKeyModifiersKey)
         }
     }
 

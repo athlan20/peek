@@ -30,8 +30,6 @@ final class SettingsModel {
 
     /// 功能模块：找鼠标。
     var findCursorEnabled: Bool { FeatureModules.shared.isEnabled(FindCursorModule.moduleID) }
-    private(set) var findCursorHotKey: KeyCombo
-    private(set) var findCursorHotKeyConflict = false
 
     /// 功能模块：应用切换。
     var switcherEnabled: Bool { FeatureModules.shared.isEnabled(SwitcherModule.moduleID) }
@@ -45,7 +43,6 @@ final class SettingsModel {
         self.switcherTrigger = store.switcherTrigger
         self.switcherExpandDelay = store.switcherExpandDelay
         self.screenshotHotKey = store.screenshotHotKey
-        self.findCursorHotKey = store.findCursorHotKey
         self.whitelist = store.whitelist
         self.projectRoots = store.projectRoots
         self.refreshInterval = store.refreshInterval
@@ -136,13 +133,13 @@ final class SettingsModel {
 
     func setFindCursorEnabled(_ enabled: Bool) {
         FeatureModules.shared.setEnabled(FindCursorModule.moduleID, enabled)
-        findCursorHotKeyConflict = enabled && !FindCursorModule.shared.hotKeyRegistered
+        reloadAccessibility()
+        if enabled { FindCursorModule.shared.promptForPermissionIfNeeded() }
+        reloadAccessibility()
     }
 
-    func setFindCursorHotKey(_ combo: KeyCombo) {
-        guard combo.isValid else { return }
-        findCursorHotKeyConflict = !FindCursorModule.shared.rebindHotKey(combo)
-        findCursorHotKey = store.findCursorHotKey
+    func tryFindCursor() {
+        FindCursorModule.shared.highlight()
     }
 
     // MARK: - 功能模块：应用切换
