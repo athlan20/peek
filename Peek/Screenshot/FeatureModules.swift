@@ -24,7 +24,7 @@ final class FeatureModules {
 
     init(store: SettingsStore = SettingsStore(), modules: [any FeatureModule]? = nil) {
         self.store = store
-        let modules = modules ?? [ScreenshotModule.shared, SwitcherModule.shared]
+        let modules = modules ?? [ScreenshotModule.shared, SwitcherModule.shared, FindCursorModule.shared]
         self.modules = modules
         self.enabledIDs = Set(modules.map(\.id).filter { store.isModuleEnabled($0) })
     }
