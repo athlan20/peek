@@ -4,7 +4,7 @@
 
 # Peek
 
-**A lightweight, native macOS menu bar app for real-time system telemetry, visual storage analysis, and clean app uninstallation, plus optional annotated screenshots and a first-letter app switcher.**
+**A lightweight, native macOS menu bar app for real-time system telemetry, visual storage analysis, and clean app uninstallation, plus optional annotated screenshots, a first-letter app switcher and a find-my-cursor highlight.**
 
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-111827?style=flat-square&logo=apple)](https://peek.yuntianyou.cc)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white)](https://swift.org)
@@ -19,7 +19,7 @@
 
 ## Overview
 
-**Peek** lives quietly in your macOS menu bar and gives you an instant, high-density Bento dashboard of what your Mac is doing—along with interactive squarified treemaps to inspect disk usage, audit AI Agent footprints, and uninstall apps together with their leftover files. Two optional modules, off by default, add **annotated screenshots** and a **first-letter app switcher** (with Pinyin matching).
+**Peek** lives quietly in your macOS menu bar and gives you an instant, high-density Bento dashboard of what your Mac is doing—along with interactive squarified treemaps to inspect disk usage, audit AI Agent footprints, and uninstall apps together with their leftover files. Three optional modules, off by default, add **annotated screenshots**, a **first-letter app switcher** (with Pinyin matching) and **Find Cursor**, which highlights the pointer when you lose it.
 
 Built with **100% native Swift & SwiftUI** (`MenuBarExtra`) and direct Darwin / IOKit system calls. **Zero external CLI dependencies, zero background daemons, and zero root privileges required.**
 
@@ -62,6 +62,19 @@ Replaces ⌘-Tab: jump by first letter (with Pinyin), see window counts at the b
   <img src="screenshots/switcher.jpg" width="820" alt="Peek app switcher with window list" />
 </div>
 
+### Find Cursor
+Double-press ⌘ or shake the mouse to light up the pointer. Five effects to choose from:
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="website/assets/find-cursor-aurora-v2.gif" width="160" alt="Aurora" /><br /><sub>Aurora</sub></td>
+    <td align="center"><img src="website/assets/find-cursor-spotlight-v2.gif" width="160" alt="Spotlight" /><br /><sub>Spotlight</sub></td>
+    <td align="center"><img src="website/assets/find-cursor-radar-v2.gif" width="160" alt="Radar" /><br /><sub>Radar</sub></td>
+    <td align="center"><img src="website/assets/find-cursor-crosshair-v2.gif" width="160" alt="Crosshair" /><br /><sub>Crosshair</sub></td>
+    <td align="center"><img src="website/assets/find-cursor-focus-v3.gif" width="160" alt="Focus" /><br /><sub>Focus</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## Key Features
@@ -88,8 +101,8 @@ Replaces ⌘-Tab: jump by first letter (with Pinyin), see window counts at the b
 - **Leftover & Residual Scanner** — Matches associated data across `~/Library` (`Application Support`, `Caches`, `Preferences`, `Containers`, `Saved Application State`, `HTTPStorages`, `Logs`) by Bundle ID and app name.
 - **Safety Guards** — Protects system apps, running apps (indicated with a play badge), and Peek itself. Every removal previews all matched paths first and moves files to the **Trash** rather than permanently deleting them.
 
-### 4. Optional Modules: Screenshots & App Switcher
-Both modules are **off by default**. Turn them on in Settings → Features or with the small icons at the bottom of the panel. When off, they register no shortcuts, request no permissions, and use no background resources.
+### 4. Optional Modules: Screenshots, App Switcher & Find Cursor
+All three modules are **off by default**. Turn them on in Settings → Features or with the small icons at the bottom of the panel. When off, they register no shortcuts, request no permissions, and use no background resources.
 
 **Screenshots** (needs Screen Recording)
 - Press `⌘⇧2` (customizable), then drag to select any area or click to capture the window under the pointer. Works across multiple displays at native Retina resolution.
@@ -101,6 +114,12 @@ Both modules are **off by default**. Turn them on in Settings → Features or wi
 - Each icon shows its jump letter at the bottom-right and its window count at the bottom-left. Pause on an app or press `↓` to list its windows, then press `1–9` to pick one. Native tabs in Ghostty, Terminal and Finder are listed too.
 - Press `⌫` on an app to quit it, or on a window in the list to close that window. The switcher stays open so you can keep going.
 - Uses only public macOS APIs. No Screen Recording permission, and no keystrokes are logged or uploaded.
+
+**Find Cursor** (double-press needs Accessibility)
+- Double-press `⌘` (or `⌥` / `⌃` / `⇧`, chosen in Settings) on its own, or shake the mouse left and right quickly, and a highlight lights up around the pointer.
+- Five effects: **Aurora**, **Spotlight**, **Radar**, **Crosshair** and **Focus**. Pick one in Settings and it previews right away.
+- Shows over full-screen apps and on every desktop, and follows the pointer. With Reduce Motion on, it only fades in and out.
+- Shaking works without any permission. Keys are only checked for the double-press, never logged or uploaded.
 
 ### 5. Native Experience & Built-in Updater
 - **Instant Bilingual Switch** — Switch between **English**, **Simplified Chinese (简体中文)**, or **System Default** on the fly without restarting.
@@ -185,6 +204,7 @@ tools/package.sh --arch arm64       # Build Apple Silicon package only
 | `Peek/History` | Local operation history store |
 | `Peek/Screenshot` | Screenshot module: overlay & selection, window detection, annotation editor, and the feature-module toggle framework |
 | `Peek/Switcher` | App switcher module: key listener, first-letter & Pinyin matching, window list, and switcher panel |
+| `Peek/FindCursor` | Find Cursor module: double-press & shake detection, overlay window, and the five Core Animation effects |
 | `Peek/Settings` | Bilingual language manager, refresh interval, Login Item, Full Disk Access & update UI |
 | `Peek/Update` | Native GitHub Releases updater with SHA-256 & certificate fingerprint verification |
 | `Peek/Resources` | App icon, assets, and String Catalog (`Localizable.xcstrings` for EN & zh-Hans) |
@@ -204,6 +224,7 @@ Detailed specifications and guides live in [`docs/`](docs/):
 - [Uninstall Residual Rules](docs/uninstall-rules.md)
 - [Screenshot Module Spec](docs/screenshot.md)
 - [App Switcher Spec](docs/app-switcher.md) · [Windows & Terminal Tabs](docs/app-switcher-windows.md)
+- [Find Cursor Spec](docs/find-cursor.md)
 - [Code Signing Guide](docs/signing.md)
 - [Development & Worktree Workflow](docs/dev-test-workflow.md)
 

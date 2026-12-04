@@ -4,7 +4,7 @@
 
 # Peek
 
-**轻量、原生的 macOS 菜单栏工具：实时硬件状态监控、可视化磁盘与 AI Agent 空间分析、应用彻底卸载，外加可选的截图标注与按首字母切换应用。**
+**轻量、原生的 macOS 菜单栏工具：实时硬件状态监控、可视化磁盘与 AI Agent 空间分析、应用彻底卸载，外加可选的截图标注、按首字母切换应用与一键找鼠标。**
 
 [![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-111827?style=flat-square&logo=apple)](https://peek.yuntianyou.cc)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white)](https://swift.org)
@@ -19,7 +19,7 @@
 
 ## 简介
 
-**Peek** 常驻于 macOS 菜单栏，点击即可展开高信息密度的暗色 **Bento 监控面板**，实时查看 Mac 的核心硬件状态；同时提供基于 **Squarified Treemap（方块矩阵图）** 的磁盘空间分析器、AI 编程工具/Agent 占用专页，以及支持残留清理的应用卸载器。另有两个默认关闭的可选模块：**截图标注**，以及按首字母（支持拼音）跳转的 **应用切换器**。
+**Peek** 常驻于 macOS 菜单栏，点击即可展开高信息密度的暗色 **Bento 监控面板**，实时查看 Mac 的核心硬件状态；同时提供基于 **Squarified Treemap（方块矩阵图）** 的磁盘空间分析器、AI 编程工具/Agent 占用专页，以及支持残留清理的应用卸载器。另有三个默认关闭的可选模块：**截图标注**、按首字母（支持拼音）跳转的 **应用切换器**，以及找不到指针时帮你高亮它的 **找鼠标**。
 
 全项目使用 **100% 原生 Swift 与 SwiftUI**（`MenuBarExtra`）结合 Darwin / IOKit 系统接口实现。**不调用、不打包任何外部命令行工具，无后台常驻特权进程，无需管理员权限。**
 
@@ -62,6 +62,19 @@
   <img src="screenshots/switcher.jpg" width="820" alt="Peek 应用切换与窗口列表" />
 </div>
 
+### 找鼠标
+双击 ⌘ 或甩一下鼠标，指针周围立刻亮起光圈，五种效果任选：
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="website/assets/find-cursor-aurora-v2.gif" width="160" alt="极光环" /><br /><sub>极光环</sub></td>
+    <td align="center"><img src="website/assets/find-cursor-spotlight-v2.gif" width="160" alt="聚光灯" /><br /><sub>聚光灯</sub></td>
+    <td align="center"><img src="website/assets/find-cursor-radar-v2.gif" width="160" alt="雷达" /><br /><sub>雷达</sub></td>
+    <td align="center"><img src="website/assets/find-cursor-crosshair-v2.gif" width="160" alt="十字准星" /><br /><sub>十字准星</sub></td>
+    <td align="center"><img src="website/assets/find-cursor-focus-v3.gif" width="160" alt="对焦框" /><br /><sub>对焦框</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## 核心特性
@@ -88,8 +101,8 @@
 - **深层残留关联** — 按 Bundle ID 与应用名自动匹配 `~/Library` 下的关联目录（`Application Support`、`Caches`、`Preferences`、`Containers`、`Saved Application State`、`HTTPStorages`、`Logs` 等）。
 - **安全第一** — 系统内置应用、Peek 自身会加锁保护；正在运行的应用标有运行角标并提示先退出。所有卸载操作均先预览明细，确认后统一**移至废纸篓**，绝不静默直接抹除。
 
-### 4. 可选功能模块：截图与应用切换
-两个模块都**默认关闭**，在设置“功能”页或面板底栏的小图标一键开关。关闭时不注册快捷键、不申请权限、不占后台资源。
+### 4. 可选功能模块：截图、应用切换与找鼠标
+三个模块都**默认关闭**，在设置“功能”页或面板底栏的小图标一键开关。关闭时不注册快捷键、不申请权限、不占后台资源。
 
 **截图**（需要“屏幕录制”权限）
 - 按 `⌘⇧2`（可改）进入截图：拖动框选任意区域，或单击直接截取鼠标下的窗口；支持多显示器与 Retina 原生清晰度。
@@ -101,6 +114,12 @@
 - 图标右下角显示跳转字母，左下角显示窗口数；停留片刻或按 `↓` 展开窗口列表，按数字键 `1–9` 直接选第几个窗口，Ghostty、终端等原生标签也能直接切。
 - 在应用上按 `⌫` 退出应用，在展开的窗口列表里按 `⌫` 关闭选中的窗口，面板不关，可连续操作。
 - 只用系统公开接口，不需要屏幕录制权限，不记录、不上传任何按键。
+
+**找鼠标**（双击按键需要“辅助功能”权限）
+- 单独连按两下 `⌘`（可在设置里改成 `⌥` / `⌃` / `⇧`），或快速左右甩鼠标，指针周围立刻亮起光圈。
+- 五种效果：**极光环**、**聚光灯**、**雷达**、**十字准星**、**对焦框**，在设置里选择后立即预览。
+- 在全屏应用和所有桌面上都能显示，光圈跟着指针走；开启“减弱动态效果”时只淡入淡出。
+- 甩鼠标不需要任何权限；按键只用来判断是否双击，不记录、不上传。
 
 ### 5. 原生体验与安全在线更新
 - **中英双语即时切换** — 支持**简体中文**、**English** 或**跟随系统**，在设置中切换后立即生效，无需重启。
@@ -185,6 +204,7 @@ tools/package.sh --arch arm64       # 仅打 Apple Silicon 单架构包
 | `Peek/History` | 本地历史记录存储 |
 | `Peek/Screenshot` | 截图模块：遮罩选区、窗口识别、标注编辑器，以及功能模块开关框架 |
 | `Peek/Switcher` | 应用切换模块：按键监听、首字母与拼音匹配、窗口列表与切换面板 |
+| `Peek/FindCursor` | 找鼠标模块：双击与甩动识别、光圈窗口，以及五种 Core Animation 效果 |
 | `Peek/Settings` | 语言热切换、采样间隔、开机自启、完全磁盘访问状态与在线更新界面 |
 | `Peek/Update` | 对接 GitHub Releases 的原生在线更新器（含 SHA-256 与证书指纹双重校验） |
 | `Peek/Resources` | 应用图标、素材与多语言文案目录（`Localizable.xcstrings`，支持英文与简体中文） |
@@ -204,6 +224,7 @@ tools/package.sh --arch arm64       # 仅打 Apple Silicon 单架构包
 - [应用卸载与残留匹配规则](docs/uninstall-rules.md)
 - [截图模块规格](docs/screenshot.md)
 - [应用切换规格](docs/app-switcher.md) · [多窗口与终端标签](docs/app-switcher-windows.md)
+- [找鼠标规格](docs/find-cursor.md)
 - [自签名证书与签名说明](docs/signing.md)
 - [开发与测试 Worktree 流程](docs/dev-test-workflow.md)
 
