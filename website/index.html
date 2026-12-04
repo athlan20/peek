@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Peek — Native macOS Menu Bar System Monitor, Disk Analyzer &amp; App Uninstaller</title>
-  <meta name="description" content="A lightweight, 100% native macOS menu bar app for real-time hardware telemetry, visual disk &amp; AI Agent footprint analysis, clean app uninstallation, annotated screenshots and a first-letter app switcher." />
+  <meta name="description" content="A lightweight, 100% native macOS menu bar app for real-time hardware telemetry, visual disk &amp; AI Agent footprint analysis, clean app uninstallation, annotated screenshots, a first-letter app switcher and a find-my-cursor highlight." />
   <meta name="robots" content="index, follow" />
   <meta name="google-site-verification" content="QapFFUleKklx7ui9gSBFyPp3OvtvhaZQbhiT3HITwJg" />
   <meta name="theme-color" content="#0b0f17" />
@@ -56,7 +56,7 @@
       "name": "Peek",
       "operatingSystem": "macOS 14.0 or later",
       "applicationCategory": "UtilitiesApplication",
-      "description": "A lightweight, 100% native Swift & SwiftUI macOS menu bar app for real-time hardware telemetry, visual disk & AI Agent footprint analysis, clean app uninstallation, annotated screenshots and a first-letter app switcher.",
+      "description": "A lightweight, 100% native Swift & SwiftUI macOS menu bar app for real-time hardware telemetry, visual disk & AI Agent footprint analysis, clean app uninstallation, annotated screenshots, a first-letter app switcher and a find-my-cursor highlight.",
       "url": "https://peek.yuntianyou.cc/",
       "downloadUrl": "https://github.com/athlan20/peek/releases/latest",
       "screenshot": "https://peek.yuntianyou.cc/assets/storage.png",
@@ -95,7 +95,7 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="#analyze" data-i18n="nav.analyze">磁盘与 Agent</a>
         <a href="#uninstall" data-i18n="nav.uninstall">应用卸载</a>
-        <a href="#modules" data-i18n="nav.modules">截图与切换</a>
+        <a href="#modules" data-i18n="nav.modules">效率模块</a>
         <a href="#install" data-i18n="nav.install">安装指南</a>
       </nav>
 
@@ -275,9 +275,9 @@
       <div class="container">
         <div class="showcase-header reveal">
           <span class="section-kicker kicker-amber" data-i18n="modules.kicker">MODULES · 可选效率工具</span>
-          <h2 class="section-title" data-i18n="modules.title">截图标注，按首字母切换应用</h2>
+          <h2 class="section-title" data-i18n="modules.title">截图标注、首字母切换应用、一键找鼠标</h2>
           <p class="section-desc" data-i18n="modules.desc">
-            两个模块默认关闭，在设置或面板底栏一键开启。关闭时不注册快捷键、不申请权限、不占后台资源。
+            三个模块默认关闭，在设置或面板底栏一键开启。关闭时不注册快捷键、不申请权限、不占后台资源。
           </p>
         </div>
 
@@ -305,6 +305,35 @@
           <div class="info-card">
             <h3 data-i18n="modules.f3.title">多窗口与终端标签</h3>
             <p data-i18n="modules.f3.desc">图标左下角显示窗口数，按 ↓ 展开窗口列表，数字键 1–9 直接选窗口，Ghostty、终端标签也能直达；按 ⌫ 关闭选中的窗口。</p>
+          </div>
+        </div>
+
+        <div class="cursor-fx reveal" id="find-cursor">
+          <div class="cursor-fx-head">
+            <h3 data-i18n="modules.fc.title">找鼠标：双击 ⌘ 或甩一下</h3>
+            <p data-i18n="modules.fc.desc">找不到指针时，双击 ⌘（可改成 ⌥ / ⌃ / ⇧）或快速左右甩鼠标，指针周围立刻亮起光圈。五种效果任选，全屏应用和多桌面里都能用。</p>
+          </div>
+          <div class="cursor-fx-grid">
+            <figure class="cursor-fx-card">
+              <img src="./assets/find-cursor-aurora.gif" alt="Peek Find Cursor: Aurora" loading="lazy" width="640" height="400" />
+              <figcaption><strong data-i18n="modules.fc.aurora">极光环</strong><span data-i18n="modules.fc.aurora.desc">彩色渐变圆环弹簧收缩到指针，落定荡开波纹</span></figcaption>
+            </figure>
+            <figure class="cursor-fx-card">
+              <img src="./assets/find-cursor-spotlight.gif" alt="Peek Find Cursor: Spotlight" loading="lazy" width="640" height="400" />
+              <figcaption><strong data-i18n="modules.fc.spotlight">聚光灯</strong><span data-i18n="modules.fc.spotlight.desc">屏幕压暗，只留指针周围一圈亮光</span></figcaption>
+            </figure>
+            <figure class="cursor-fx-card">
+              <img src="./assets/find-cursor-radar.gif" alt="Peek Find Cursor: Radar" loading="lazy" width="640" height="400" />
+              <figcaption><strong data-i18n="modules.fc.radar">雷达</strong><span data-i18n="modules.fc.radar.desc">声纳波纹一圈圈从指针扩散</span></figcaption>
+            </figure>
+            <figure class="cursor-fx-card">
+              <img src="./assets/find-cursor-crosshair.gif" alt="Peek Find Cursor: Crosshair" loading="lazy" width="640" height="400" />
+              <figcaption><strong data-i18n="modules.fc.crosshair">十字准星</strong><span data-i18n="modules.fc.crosshair.desc">四条线从屏幕边缘射向指针，大屏最好找</span></figcaption>
+            </figure>
+            <figure class="cursor-fx-card">
+              <img src="./assets/find-cursor-focus.gif" alt="Peek Find Cursor: Focus" loading="lazy" width="640" height="400" />
+              <figcaption><strong data-i18n="modules.fc.focus">对焦框</strong><span data-i18n="modules.fc.focus.desc">四个直角旋转合拢，咔地锁定</span></figcaption>
+            </figure>
           </div>
         </div>
       </div>
