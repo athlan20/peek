@@ -10,10 +10,6 @@ struct KeyCombo: Equatable {
     /// 截图默认快捷键 ⌘⇧2。
     static let screenshotDefault = KeyCombo(keyCode: UInt32(kVK_ANSI_2), modifiers: UInt32(cmdKey | shiftKey))
 
-    /// 找鼠标默认快捷键 ⌃⌥⌘M（系统和常见应用都不占用）。
-    static let findCursorDefault = KeyCombo(
-        keyCode: UInt32(kVK_ANSI_M), modifiers: UInt32(controlKey | optionKey | cmdKey))
-
     private static let allModifiers = UInt32(cmdKey | shiftKey | optionKey | controlKey)
 
     /// 至少含 ⌘、⌃、⌥ 之一（单独的 Shift 或无修饰键容易误触，也会吞掉正常输入）。
@@ -79,77 +75,55 @@ struct KeyCombo: Equatable {
     }()
 }
 
-/// 全局快捷键的用途。每个用途最多一个快捷键，Carbon 注册 id 用 rawValue。
-enum HotKeySlot: UInt32, CaseIterable {
-    case screenshot = 1
-    case findCursor = 2
-}
-
 /// 全局快捷键注册（Carbon `RegisterEventHotKey`）。不需要辅助功能权限。
-/// 每个 `HotKeySlot` 各管一个快捷键；回调在主线程。
+/// 同一时间只管一个快捷键；回调在主线程。
 @MainActor
 final class HotKeyCenter {
     static let shared = HotKeyCenter()
 
-    private var hotKeyRefs: [HotKeySlot: EventHotKeyRef] = [:]
+    private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
-    private var combos: [HotKeySlot: KeyCombo] = [:]
-    private var handlers: [HotKeySlot: () -> Void] = [:]
+    private(set) var current: KeyCombo?
+    var onFire: (() -> Void)?
 
     private init() {}
 
-    func current(_ slot: HotKeySlot) -> KeyCombo? { combos[slot] }
+    fileprivate func fire() { onFire?() }
 
-    fileprivate func fire(id: UInt32) {
-        guard let slot = HotKeySlot(rawValue: id) else { return }
-        handlers[slot]?()
-    }
-
-    /// 注册（先注销这个用途旧的）。失败（被占用等）返回 false，并尽量恢复旧快捷键。
+    /// 注册（先注销旧的）。失败（被占用等）返回 false，并尽量恢复旧快捷键。
     @discardableResult
-    func register(_ combo: KeyCombo, for slot: HotKeySlot, onFire: @escaping () -> Void) -> Bool {
-        let previous = combos[slot]
-        let previousHandler = handlers[slot]
-        unregister(slot)
-        if install(combo, slot: slot) {
-            handlers[slot] = onFire
-            return true
-        }
-        if let previous, install(previous, slot: slot) { handlers[slot] = previousHandler }
+    func register(_ combo: KeyCombo) -> Bool {
+        let previous = current
+        unregister()
+        if install(combo) { return true }
+        if let previous { _ = install(previous) }
         return false
     }
 
-    func unregister(_ slot: HotKeySlot) {
-        if let ref = hotKeyRefs[slot] { UnregisterEventHotKey(ref) }
-        hotKeyRefs[slot] = nil
-        combos[slot] = nil
-        handlers[slot] = nil
+    func unregister() {
+        if let ref = hotKeyRef { UnregisterEventHotKey(ref) }
+        hotKeyRef = nil
+        current = nil
     }
 
-    private func install(_ combo: KeyCombo, slot: HotKeySlot) -> Bool {
+    private func install(_ combo: KeyCombo) -> Bool {
         guard combo.isValid else { return false }
         if handlerRef == nil {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
             let status = InstallEventHandler(GetApplicationEventTarget(), hotKeyHandler, 1, &spec, nil, &handlerRef)
             guard status == noErr else { return false }
         }
-        let id = EventHotKeyID(signature: OSType(0x5045_454B), id: slot.rawValue)  // 'PEEK'
+        let id = EventHotKeyID(signature: OSType(0x5045_454B), id: 1)  // 'PEEK'
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(combo.keyCode, combo.modifiers, id, GetApplicationEventTarget(), 0, &ref)
         guard status == noErr, let ref else { return false }
-        hotKeyRefs[slot] = ref
-        combos[slot] = combo
+        hotKeyRef = ref
+        current = combo
         return true
     }
 }
 
-private let hotKeyHandler: EventHandlerUPP = { _, event, _ in
-    var hotKeyID = EventHotKeyID()
-    let status = GetEventParameter(
-        event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
-        MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
-    guard status == noErr else { return status }
-    let id = hotKeyID.id
-    MainActor.assumeIsolated { HotKeyCenter.shared.fire(id: id) }
+private let hotKeyHandler: EventHandlerUPP = { _, _, _ in
+    MainActor.assumeIsolated { HotKeyCenter.shared.fire() }
     return noErr
 }

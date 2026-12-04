@@ -122,20 +122,11 @@ final class FindCursorTests: XCTestCase {
         XCTAssertFalse(store.isModuleEnabled("findCursor"))
         XCTAssertEqual(store.findCursorStyle, .aurora)
         XCTAssertEqual(store.findCursorDoubleTap, .command)
-        XCTAssertTrue(store.findCursorShake)
-        XCTAssertEqual(store.findCursorHotKey, .findCursorDefault)
-        XCTAssertEqual(KeyCombo.findCursorDefault.displayString, "⌃⌥⌘M")
 
         store.findCursorStyle = .focus
         store.findCursorDoubleTap = .off
-        store.findCursorShake = false
-        let combo = KeyCombo(keyCode: 0x03, modifiers: KeyCombo.findCursorDefault.modifiers)
-        store.findCursorHotKey = combo
         XCTAssertEqual(store.findCursorStyle, .focus)
         XCTAssertEqual(store.findCursorDoubleTap, .off)
-        XCTAssertFalse(store.findCursorShake)
-        XCTAssertEqual(store.findCursorHotKey, combo)
-        XCTAssertEqual(store.screenshotHotKey, .screenshotDefault)
 
         defaults.set("bogus", forKey: SettingsStore.findCursorStyleKey)
         defaults.set("bogus", forKey: SettingsStore.findCursorDoubleTapKey)

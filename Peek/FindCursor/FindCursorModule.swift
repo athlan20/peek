@@ -2,10 +2,9 @@ import AppKit
 import ApplicationServices
 import Foundation
 
-/// 找鼠标功能模块：在指针周围亮一个光圈。三种触发方式，行为见 docs/find-cursor.md：
+/// 找鼠标功能模块：在指针周围亮一个光圈。两种触发方式，行为见 docs/find-cursor.md：
 /// - 单独双击一个修饰键（默认 ⌘，可改或关掉）：全局监听修饰键需要辅助功能权限，没授权时每秒检查一次，授权后自动生效；
-/// - 组合快捷键（默认 ⌃⌥⌘M，可改）：Carbon 全局快捷键，不需要权限；
-/// - 甩鼠标（默认开）：全局监听鼠标移动，不需要权限。
+/// - 甩鼠标（模块开着就生效）：全局监听鼠标移动，不需要权限。
 @MainActor
 final class FindCursorModule: FeatureModule {
     static let shared = FindCursorModule()
@@ -23,9 +22,6 @@ final class FindCursorModule: FeatureModule {
     private var mouseLocal: Any?
     private var pollTimer: Timer?
 
-    /// 最近一次注册快捷键是否成功（设置里据此提示被占用）。
-    private(set) var hotKeyRegistered = true
-
     private init() {}
 
     // MARK: - FeatureModule
@@ -33,44 +29,22 @@ final class FindCursorModule: FeatureModule {
     func enable() {
         guard !running else { return }
         running = true
-        hotKeyRegistered = HotKeyCenter.shared.register(store.findCursorHotKey, for: .findCursor) { [weak self] in
-            self?.highlight()
-        }
+        startMouseMonitors()
         applyTriggers()
     }
 
     func disable() {
         running = false
-        HotKeyCenter.shared.unregister(.findCursor)
         stopKeyMonitors()
         stopMouseMonitors()
         overlay.close()
     }
 
-    /// 改了双击键或甩鼠标开关后调用，立即生效。
+    /// 改了双击键后调用，立即生效。
     func applyTriggers() {
         guard running else { return }
         tapDetector = DoubleTapDetector()
-        shakeDetector = ShakeDetector()
         if store.findCursorDoubleTap == .off { stopKeyMonitors() } else { startKeyMonitors() }
-        if store.findCursorShake { startMouseMonitors() } else { stopMouseMonitors() }
-    }
-
-    /// 改快捷键。失败时保留旧的并返回 false。
-    @discardableResult
-    func rebindHotKey(_ combo: KeyCombo) -> Bool {
-        guard running else {
-            store.findCursorHotKey = combo
-            return true
-        }
-        guard HotKeyCenter.shared.register(combo, for: .findCursor, onFire: { [weak self] in self?.highlight() })
-        else {
-            hotKeyRegistered = HotKeyCenter.shared.current(.findCursor) != nil
-            return false
-        }
-        store.findCursorHotKey = combo
-        hotKeyRegistered = true
-        return true
     }
 
     /// 亮光圈。
@@ -88,7 +62,7 @@ final class FindCursorModule: FeatureModule {
         alert.alertStyle = .informational
         alert.messageText = L10n.text("Accessibility permission needed")
         alert.informativeText = L10n.text(
-            "Peek uses Accessibility only to notice when you double-press a modifier key. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed. The shortcut and mouse shake work without it.")
+            "Peek uses Accessibility only to notice when you double-press a modifier key. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed. Shaking the mouse works without it.")
         alert.addButton(withTitle: L10n.text("Open System Settings"))
         alert.addButton(withTitle: L10n.text("Cancel"))
         if alert.runModal() == .alertFirstButtonReturn { SwitcherModule.openAccessibilitySettings() }
