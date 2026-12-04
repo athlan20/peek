@@ -6817,38 +6817,6 @@
         }
       }
     },
-    "Shake the mouse or press the shortcut to highlight the pointer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shake the mouse or press the shortcut to highlight the pointer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快速晃动鼠标或按快捷键，高亮指针位置"
-          }
-        }
-      }
-    },
-    "Find Cursor is on: shake the mouse or press %@. Click to turn off.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find Cursor is on: shake the mouse or press %@. Click to turn off."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "找鼠标已开启：晃动鼠标或按 %@，点击关闭"
-          }
-        }
-      }
-    },
     "Find Cursor is off. Click to turn on.": {
       "localizations": {
         "en": {
@@ -6861,6 +6829,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "找鼠标已关闭，点击开启"
+          }
+        }
+      }
+    },
+    "Double-press ⌘ to highlight the pointer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-press ⌘ to highlight the pointer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连按两下 ⌘，高亮鼠标指针位置"
+          }
+        }
+      }
+    },
+    "Find Cursor is on: double-press ⌘. Click to turn off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Cursor is on: double-press ⌘. Click to turn off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找鼠标已开启：连按两下 ⌘，点击关闭"
+          }
+        }
+      }
+    },
+    "Try it": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "试一下"
+          }
+        }
+      }
+    },
+    "Accessibility permission is not granted yet. Double-pressing ⌘ does nothing until you allow Peek.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility permission is not granted yet. Double-pressing ⌘ does nothing until you allow Peek."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有辅助功能权限，允许 Peek 之前连按 ⌘ 不会有反应。"
+          }
+        }
+      }
+    },
+    "Peek uses Accessibility only to notice when you double-press ⌘. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek uses Accessibility only to notice when you double-press ⌘. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek 只用辅助功能权限识别你是否连按了两下 ⌘，不记录、不上传任何内容。\n\n请在 系统设置 → 隐私与安全性 → 辅助功能 中打开 Peek，立即生效，不用重启。"
           }
         }
       }

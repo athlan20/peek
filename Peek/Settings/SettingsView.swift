@@ -414,7 +414,7 @@ struct SettingsView: View {
                     Text("Find Cursor")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(PanelPalette.textPrimary)
-                    Text("Shake the mouse or press the shortcut to highlight the pointer")
+                    Text("Double-press ⌘ to highlight the pointer")
                         .font(.system(size: 10.5))
                         .foregroundStyle(PanelPalette.textMuted)
                 }
@@ -423,19 +423,18 @@ struct SettingsView: View {
             .tint(PanelPalette.cpuAccent)
 
             if model.findCursorEnabled {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Shortcut")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(PanelPalette.textPrimary)
-                        if model.findCursorHotKeyConflict {
-                            Text("That shortcut is already in use. The previous one is kept.")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(PanelPalette.thermalAccent)
-                        }
+                if model.accessibilityTrusted {
+                    SettingsPillButton(title: Text("Try it"), systemName: "cursorarrow.rays") {
+                        model.tryFindCursor()
                     }
-                    Spacer()
-                    ShortcutRecorder(combo: model.findCursorHotKey) { model.setFindCursorHotKey($0) }
+                } else {
+                    Text("Accessibility permission is not granted yet. Double-pressing ⌘ does nothing until you allow Peek.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(PanelPalette.thermalAccent)
+                        .fixedSize(horizontal: false, vertical: true)
+                    SettingsPillButton(title: Text("Open System Settings"), systemName: "lock.open") {
+                        model.openAccessibilitySettings()
+                    }
                 }
             }
         }

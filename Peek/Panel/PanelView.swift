@@ -149,11 +149,13 @@ struct PanelView: View {
                 isOn: modules.isEnabled(FindCursorModule.moduleID)
             ) {
                 let id = FindCursorModule.moduleID
-                modules.setEnabled(id, !modules.isEnabled(id))
+                let enable = !modules.isEnabled(id)
+                modules.setEnabled(id, enable)
+                if enable { FindCursorModule.shared.promptForPermissionIfNeeded() }
             }
             .help(
                 modules.isEnabled(FindCursorModule.moduleID)
-                    ? Text("Find Cursor is on: shake the mouse or press \(SettingsStore().findCursorHotKey.displayString). Click to turn off.")
+                    ? Text("Find Cursor is on: double-press ⌘. Click to turn off.")
                     : Text("Find Cursor is off. Click to turn on."))
 
             Spacer()
