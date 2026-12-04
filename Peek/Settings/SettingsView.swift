@@ -414,7 +414,7 @@ struct SettingsView: View {
                     Text("Find Cursor")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(PanelPalette.textPrimary)
-                    Text("Double-press a key, use a shortcut or shake the mouse to highlight the pointer")
+                    Text("Double-press a key or shake the mouse to highlight the pointer")
                         .font(.system(size: 10.5))
                         .foregroundStyle(PanelPalette.textMuted)
                 }
@@ -455,36 +455,8 @@ struct SettingsView: View {
                     .frame(width: 210)
                 }
 
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Shortcut")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(PanelPalette.textPrimary)
-                        if model.findCursorHotKeyConflict {
-                            Text("That shortcut is already in use. The previous one is kept.")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(PanelPalette.thermalAccent)
-                        }
-                    }
-                    Spacer()
-                    ShortcutRecorder(combo: model.findCursorHotKey) { model.setFindCursorHotKey($0) }
-                }
-
-                Toggle(isOn: findCursorShakeSelection) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Shake to find")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(PanelPalette.textPrimary)
-                        Text("Quickly move the mouse left and right a few times")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(PanelPalette.textMuted)
-                    }
-                }
-                .toggleStyle(.switch)
-                .tint(PanelPalette.cpuAccent)
-
                 if model.findCursorDoubleTap != .off, !model.accessibilityTrusted {
-                    Text("Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; the shortcut and shake still work.")
+                    Text("Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; shaking the mouse still works.")
                         .font(.system(size: 10.5))
                         .foregroundStyle(PanelPalette.thermalAccent)
                         .fixedSize(horizontal: false, vertical: true)
@@ -506,12 +478,6 @@ struct SettingsView: View {
         Binding(
             get: { model.findCursorDoubleTap },
             set: { model.setFindCursorDoubleTap($0) })
-    }
-
-    private var findCursorShakeSelection: Binding<Bool> {
-        Binding(
-            get: { model.findCursorShake },
-            set: { model.setFindCursorShake($0) })
     }
 
     private var findCursorEnabledSelection: Binding<Bool> {

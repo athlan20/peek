@@ -32,9 +32,6 @@ final class SettingsModel {
     var findCursorEnabled: Bool { FeatureModules.shared.isEnabled(FindCursorModule.moduleID) }
     private(set) var findCursorStyle: FindCursorStyle
     private(set) var findCursorDoubleTap: DoubleTapKey
-    private(set) var findCursorShake: Bool
-    private(set) var findCursorHotKey: KeyCombo
-    private(set) var findCursorHotKeyConflict = false
 
     /// 功能模块：应用切换。
     var switcherEnabled: Bool { FeatureModules.shared.isEnabled(SwitcherModule.moduleID) }
@@ -50,8 +47,6 @@ final class SettingsModel {
         self.screenshotHotKey = store.screenshotHotKey
         self.findCursorStyle = store.findCursorStyle
         self.findCursorDoubleTap = store.findCursorDoubleTap
-        self.findCursorShake = store.findCursorShake
-        self.findCursorHotKey = store.findCursorHotKey
         self.whitelist = store.whitelist
         self.projectRoots = store.projectRoots
         self.refreshInterval = store.refreshInterval
@@ -142,7 +137,6 @@ final class SettingsModel {
 
     func setFindCursorEnabled(_ enabled: Bool) {
         FeatureModules.shared.setEnabled(FindCursorModule.moduleID, enabled)
-        findCursorHotKeyConflict = enabled && !FindCursorModule.shared.hotKeyRegistered
         reloadAccessibility()
         if enabled { FindCursorModule.shared.promptForPermissionIfNeeded() }
         reloadAccessibility()
@@ -162,18 +156,6 @@ final class SettingsModel {
         reloadAccessibility()
         FindCursorModule.shared.promptForPermissionIfNeeded()
         reloadAccessibility()
-    }
-
-    func setFindCursorShake(_ enabled: Bool) {
-        store.findCursorShake = enabled
-        findCursorShake = enabled
-        FindCursorModule.shared.applyTriggers()
-    }
-
-    func setFindCursorHotKey(_ combo: KeyCombo) {
-        guard combo.isValid else { return }
-        findCursorHotKeyConflict = !FindCursorModule.shared.rebindHotKey(combo)
-        findCursorHotKey = store.findCursorHotKey
     }
 
     func tryFindCursor() {

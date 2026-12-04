@@ -6849,22 +6849,6 @@
         }
       }
     },
-    "Double-press a key, use a shortcut or shake the mouse to highlight the pointer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Double-press a key, use a shortcut or shake the mouse to highlight the pointer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "双击按键、按快捷键或甩鼠标，高亮指针位置"
-          }
-        }
-      }
-    },
     "Find Cursor is on. Click to turn off.": {
       "localizations": {
         "en": {
@@ -6893,70 +6877,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "双击"
-          }
-        }
-      }
-    },
-    "Shake to find": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shake to find"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "甩鼠标"
-          }
-        }
-      }
-    },
-    "Quickly move the mouse left and right a few times": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quickly move the mouse left and right a few times"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "快速左右甩几下鼠标"
-          }
-        }
-      }
-    },
-    "Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; the shortcut and shake still work.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; the shortcut and shake still work."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有辅助功能权限，允许 Peek 之前双击按键不会有反应；快捷键和甩鼠标不受影响。"
-          }
-        }
-      }
-    },
-    "Peek uses Accessibility only to notice when you double-press a modifier key. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed. The shortcut and mouse shake work without it.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Peek uses Accessibility only to notice when you double-press a modifier key. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed. The shortcut and mouse shake work without it."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Peek 只用辅助功能权限识别你是否双击了修饰键，不记录、不上传任何内容。\n\n请在 系统设置 → 隐私与安全性 → 辅助功能 中打开 Peek，立即生效，不用重启。快捷键和甩鼠标不需要这个权限。"
           }
         }
       }
@@ -7069,6 +6989,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭"
+          }
+        }
+      }
+    },
+    "Double-press a key or shake the mouse to highlight the pointer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-press a key or shake the mouse to highlight the pointer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击按键或甩鼠标，高亮指针位置"
+          }
+        }
+      }
+    },
+    "Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; shaking the mouse still works.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; shaking the mouse still works."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有辅助功能权限，允许 Peek 之前双击按键不会有反应；甩鼠标不受影响。"
+          }
+        }
+      }
+    },
+    "Peek uses Accessibility only to notice when you double-press a modifier key. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed. Shaking the mouse works without it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek uses Accessibility only to notice when you double-press a modifier key. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed. Shaking the mouse works without it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek 只用辅助功能权限识别你是否双击了修饰键，不记录、不上传任何内容。\n\n请在 系统设置 → 隐私与安全性 → 辅助功能 中打开 Peek，立即生效，不用重启。甩鼠标不需要这个权限。"
           }
         }
       }
