@@ -143,6 +143,19 @@ struct PanelView: View {
                     ? Text("App switcher is on (\(SettingsStore().switcherTrigger.displayString)). Click to turn off.")
                     : Text("App switcher is off. Click to turn on."))
 
+            PanelToolbarIconButton(
+                systemName: "cursorarrow.rays",
+                label: Text("Find Cursor"),
+                isOn: modules.isEnabled(FindCursorModule.moduleID)
+            ) {
+                let id = FindCursorModule.moduleID
+                modules.setEnabled(id, !modules.isEnabled(id))
+            }
+            .help(
+                modules.isEnabled(FindCursorModule.moduleID)
+                    ? Text("Find Cursor is on: shake the mouse or press \(SettingsStore().findCursorHotKey.displayString). Click to turn off.")
+                    : Text("Find Cursor is off. Click to turn on."))
+
             Spacer()
 
             if let release = updater.availableRelease {
