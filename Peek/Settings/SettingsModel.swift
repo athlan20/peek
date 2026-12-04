@@ -28,6 +28,11 @@ final class SettingsModel {
     /// 上一次改快捷键因被占用失败了，设置里显示一行说明。
     private(set) var screenshotHotKeyConflict = false
 
+    /// 功能模块：找鼠标。
+    var findCursorEnabled: Bool { FeatureModules.shared.isEnabled(FindCursorModule.moduleID) }
+    private(set) var findCursorStyle: FindCursorStyle
+    private(set) var findCursorDoubleTap: DoubleTapKey
+
     /// 功能模块：应用切换。
     var switcherEnabled: Bool { FeatureModules.shared.isEnabled(SwitcherModule.moduleID) }
     private(set) var switcherTrigger: SwitcherTrigger
@@ -40,6 +45,8 @@ final class SettingsModel {
         self.switcherTrigger = store.switcherTrigger
         self.switcherExpandDelay = store.switcherExpandDelay
         self.screenshotHotKey = store.screenshotHotKey
+        self.findCursorStyle = store.findCursorStyle
+        self.findCursorDoubleTap = store.findCursorDoubleTap
         self.whitelist = store.whitelist
         self.projectRoots = store.projectRoots
         self.refreshInterval = store.refreshInterval
@@ -124,6 +131,35 @@ final class SettingsModel {
         guard combo.isValid else { return }
         screenshotHotKeyConflict = !ScreenshotModule.shared.rebindHotKey(combo)
         screenshotHotKey = store.screenshotHotKey
+    }
+
+    // MARK: - 功能模块：找鼠标
+
+    func setFindCursorEnabled(_ enabled: Bool) {
+        FeatureModules.shared.setEnabled(FindCursorModule.moduleID, enabled)
+        reloadAccessibility()
+        if enabled { FindCursorModule.shared.promptForPermissionIfNeeded() }
+        reloadAccessibility()
+    }
+
+    /// 换效果，并立刻在指针处预览一次。
+    func setFindCursorStyle(_ style: FindCursorStyle) {
+        store.findCursorStyle = style
+        findCursorStyle = style
+        FindCursorModule.shared.highlight()
+    }
+
+    func setFindCursorDoubleTap(_ key: DoubleTapKey) {
+        store.findCursorDoubleTap = key
+        findCursorDoubleTap = key
+        FindCursorModule.shared.applyTriggers()
+        reloadAccessibility()
+        FindCursorModule.shared.promptForPermissionIfNeeded()
+        reloadAccessibility()
+    }
+
+    func tryFindCursor() {
+        FindCursorModule.shared.highlight()
     }
 
     // MARK: - 功能模块：应用切换

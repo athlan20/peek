@@ -14,6 +14,8 @@ import Foundation
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
 /// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
 /// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌘-Tab（接管系统切换器）。
+/// - `findCursor.style`：找鼠标光圈效果（`aurora` / `spotlight` / `radar` / `crosshair` / `focus`），缺省 `aurora`。
+/// - `findCursor.doubleTap`：双击哪个修饰键触发（`command` / `option` / `control` / `shift` / `off`），缺省 `command`。
 /// - `switcher.expandDelayMs`：应用切换自动展开窗口列表的延迟（毫秒，200–1000），缺省 400。
 ///
 /// `UserDefaults` 可注入，测试里用临时 suite。
@@ -28,6 +30,8 @@ struct SettingsStore {
     static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
     static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
     static let switcherTriggerKey = "switcher.trigger"
+    static let findCursorStyleKey = "findCursor.style"
+    static let findCursorDoubleTapKey = "findCursor.doubleTap"
     static let switcherExpandDelayKey = "switcher.expandDelayMs"
 
     /// 面板打开时可选的采样间隔（秒）。
@@ -199,6 +203,20 @@ struct SettingsStore {
         nonmutating set {
             defaults.set(ExpandDelay.clamped(newValue), forKey: Self.switcherExpandDelayKey)
         }
+    }
+
+    // MARK: - 找鼠标
+
+    /// 没有或不是有效值时回退到极光环。
+    var findCursorStyle: FindCursorStyle {
+        get { defaults.string(forKey: Self.findCursorStyleKey).flatMap(FindCursorStyle.init) ?? .default }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.findCursorStyleKey) }
+    }
+
+    /// 没有或不是有效值时回退到 ⌘。
+    var findCursorDoubleTap: DoubleTapKey {
+        get { defaults.string(forKey: Self.findCursorDoubleTapKey).flatMap(DoubleTapKey.init) ?? .command }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.findCursorDoubleTapKey) }
     }
 
     // MARK: - 截图
