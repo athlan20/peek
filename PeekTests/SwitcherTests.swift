@@ -489,8 +489,9 @@ final class SwitcherTests: XCTestCase {
         m.windowsExpanded = true
         XCTAssertEqual(m.handle(down(kVK_DownArrow, .option)).command, .windowNext)
         XCTAssertEqual(m.handle(down(kVK_UpArrow, .option)).command, .windowUp)
-        XCTAssertEqual(m.handle(down(kVK_Tab, .option)).command, .windowNext)
-        XCTAssertEqual(m.handle(down(kVK_Tab, [.option, .shift])).command, .windowPrevious)
+        // Tab 展开时也只在应用之间切。
+        XCTAssertEqual(m.handle(down(kVK_Tab, .option)).command, .next)
+        XCTAssertEqual(m.handle(down(kVK_Tab, [.option, .shift])).command, .previous)
         XCTAssertEqual(m.handle(down(kVK_RightArrow, .option)).command, .next)
         XCTAssertEqual(m.handle(down(kVK_LeftArrow, .option)).command, .previous)
         XCTAssertEqual(m.handle(down(kVK_ANSI_W, .option)).command, .letter("W"))
