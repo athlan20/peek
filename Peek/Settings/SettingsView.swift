@@ -414,7 +414,7 @@ struct SettingsView: View {
                     Text("Find Cursor")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(PanelPalette.textPrimary)
-                    Text("Double-press ⌘ to highlight the pointer")
+                    Text("Double-press a key, use a shortcut or shake the mouse to highlight the pointer")
                         .font(.system(size: 10.5))
                         .foregroundStyle(PanelPalette.textMuted)
                 }
@@ -423,12 +423,68 @@ struct SettingsView: View {
             .tint(PanelPalette.cpuAccent)
 
             if model.findCursorEnabled {
-                if model.accessibilityTrusted {
+                HStack {
+                    Text("Effect")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(PanelPalette.textPrimary)
+                    Spacer()
+                    Picker("", selection: findCursorStyleSelection) {
+                        ForEach(FindCursorStyle.allCases) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
                     SettingsPillButton(title: Text("Try it"), systemName: "cursorarrow.rays") {
                         model.tryFindCursor()
                     }
-                } else {
-                    Text("Accessibility permission is not granted yet. Double-pressing ⌘ does nothing until you allow Peek.")
+                }
+                HStack {
+                    Text("Double-press")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(PanelPalette.textPrimary)
+                    Spacer()
+                    Picker("", selection: findCursorDoubleTapSelection) {
+                        ForEach(DoubleTapKey.allCases) { key in
+                            if key == .off { Text("Off").tag(key) } else { Text(verbatim: key.symbol).tag(key) }
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 210)
+                }
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Shortcut")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(PanelPalette.textPrimary)
+                        if model.findCursorHotKeyConflict {
+                            Text("That shortcut is already in use. The previous one is kept.")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(PanelPalette.thermalAccent)
+                        }
+                    }
+                    Spacer()
+                    ShortcutRecorder(combo: model.findCursorHotKey) { model.setFindCursorHotKey($0) }
+                }
+
+                Toggle(isOn: findCursorShakeSelection) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Shake to find")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(PanelPalette.textPrimary)
+                        Text("Quickly move the mouse left and right a few times")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(PanelPalette.textMuted)
+                    }
+                }
+                .toggleStyle(.switch)
+                .tint(PanelPalette.cpuAccent)
+
+                if model.findCursorDoubleTap != .off, !model.accessibilityTrusted {
+                    Text("Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; the shortcut and shake still work.")
                         .font(.system(size: 10.5))
                         .foregroundStyle(PanelPalette.thermalAccent)
                         .fixedSize(horizontal: false, vertical: true)
@@ -438,6 +494,24 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var findCursorStyleSelection: Binding<FindCursorStyle> {
+        Binding(
+            get: { model.findCursorStyle },
+            set: { model.setFindCursorStyle($0) })
+    }
+
+    private var findCursorDoubleTapSelection: Binding<DoubleTapKey> {
+        Binding(
+            get: { model.findCursorDoubleTap },
+            set: { model.setFindCursorDoubleTap($0) })
+    }
+
+    private var findCursorShakeSelection: Binding<Bool> {
+        Binding(
+            get: { model.findCursorShake },
+            set: { model.setFindCursorShake($0) })
     }
 
     private var findCursorEnabledSelection: Binding<Bool> {

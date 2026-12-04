@@ -14,6 +14,10 @@ import Foundation
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
 /// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
 /// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌘-Tab（接管系统切换器）。
+/// - `findCursor.hotkey.keyCode` / `findCursor.hotkey.modifiers`：找鼠标快捷键，缺省 ⌃⌥⌘M。
+/// - `findCursor.style`：找鼠标光圈效果（`aurora` / `spotlight` / `radar` / `crosshair` / `focus`），缺省 `aurora`。
+/// - `findCursor.doubleTap`：双击哪个修饰键触发（`command` / `option` / `control` / `shift` / `off`），缺省 `command`。
+/// - `findCursor.shake`：甩鼠标触发，缺省开。
 /// - `switcher.expandDelayMs`：应用切换自动展开窗口列表的延迟（毫秒，200–1000），缺省 400。
 ///
 /// `UserDefaults` 可注入，测试里用临时 suite。
@@ -28,6 +32,11 @@ struct SettingsStore {
     static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
     static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
     static let switcherTriggerKey = "switcher.trigger"
+    static let findCursorStyleKey = "findCursor.style"
+    static let findCursorDoubleTapKey = "findCursor.doubleTap"
+    static let findCursorShakeKey = "findCursor.shake"
+    static let findCursorHotKeyCodeKey = "findCursor.hotkey.keyCode"
+    static let findCursorHotKeyModifiersKey = "findCursor.hotkey.modifiers"
     static let switcherExpandDelayKey = "switcher.expandDelayMs"
 
     /// 面板打开时可选的采样间隔（秒）。
@@ -201,23 +210,65 @@ struct SettingsStore {
         }
     }
 
-    // MARK: - 截图
+    // MARK: - 快捷键
 
-    /// 没有或无效（不含 ⌘⌃⌥ 之一）时回退默认 ⌘⇧2。
-    var screenshotHotKey: KeyCombo {
+    /// 没有或无效（不含 ⌘⌃⌥ 之一）时回退默认值。
+    private func hotKey(codeKey: String, modifiersKey: String, fallback: KeyCombo) -> KeyCombo {
+        guard defaults.object(forKey: codeKey) != nil, defaults.object(forKey: modifiersKey) != nil
+        else { return fallback }
+        let combo = KeyCombo(
+            keyCode: UInt32(max(0, defaults.integer(forKey: codeKey))),
+            modifiers: UInt32(max(0, defaults.integer(forKey: modifiersKey))))
+        return combo.isValid ? combo : fallback
+    }
+
+    private func setHotKey(_ combo: KeyCombo, codeKey: String, modifiersKey: String) {
+        guard combo.isValid else { return }
+        defaults.set(Int(combo.keyCode), forKey: codeKey)
+        defaults.set(Int(combo.modifiers), forKey: modifiersKey)
+    }
+
+    // MARK: - 找鼠标
+
+    /// 缺省 ⌃⌥⌘M。
+    var findCursorHotKey: KeyCombo {
         get {
-            guard defaults.object(forKey: Self.screenshotHotKeyCodeKey) != nil,
-                  defaults.object(forKey: Self.screenshotHotKeyModifiersKey) != nil
-            else { return .screenshotDefault }
-            let combo = KeyCombo(
-                keyCode: UInt32(max(0, defaults.integer(forKey: Self.screenshotHotKeyCodeKey))),
-                modifiers: UInt32(max(0, defaults.integer(forKey: Self.screenshotHotKeyModifiersKey))))
-            return combo.isValid ? combo : .screenshotDefault
+            hotKey(codeKey: Self.findCursorHotKeyCodeKey, modifiersKey: Self.findCursorHotKeyModifiersKey,
+                   fallback: .findCursorDefault)
         }
         nonmutating set {
-            guard newValue.isValid else { return }
-            defaults.set(Int(newValue.keyCode), forKey: Self.screenshotHotKeyCodeKey)
-            defaults.set(Int(newValue.modifiers), forKey: Self.screenshotHotKeyModifiersKey)
+            setHotKey(newValue, codeKey: Self.findCursorHotKeyCodeKey, modifiersKey: Self.findCursorHotKeyModifiersKey)
+        }
+    }
+
+    /// 没有或不是有效值时回退到极光环。
+    var findCursorStyle: FindCursorStyle {
+        get { defaults.string(forKey: Self.findCursorStyleKey).flatMap(FindCursorStyle.init) ?? .default }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.findCursorStyleKey) }
+    }
+
+    /// 没有或不是有效值时回退到 ⌘。
+    var findCursorDoubleTap: DoubleTapKey {
+        get { defaults.string(forKey: Self.findCursorDoubleTapKey).flatMap(DoubleTapKey.init) ?? .command }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.findCursorDoubleTapKey) }
+    }
+
+    /// 没有这个键时默认开。
+    var findCursorShake: Bool {
+        get { defaults.object(forKey: Self.findCursorShakeKey) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Self.findCursorShakeKey) }
+    }
+
+    // MARK: - 截图
+
+    /// 缺省 ⌘⇧2。
+    var screenshotHotKey: KeyCombo {
+        get {
+            hotKey(codeKey: Self.screenshotHotKeyCodeKey, modifiersKey: Self.screenshotHotKeyModifiersKey,
+                   fallback: .screenshotDefault)
+        }
+        nonmutating set {
+            setHotKey(newValue, codeKey: Self.screenshotHotKeyCodeKey, modifiersKey: Self.screenshotHotKeyModifiersKey)
         }
     }
 

@@ -6833,38 +6833,6 @@
         }
       }
     },
-    "Double-press ⌘ to highlight the pointer": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Double-press ⌘ to highlight the pointer"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连按两下 ⌘，高亮鼠标指针位置"
-          }
-        }
-      }
-    },
-    "Find Cursor is on: double-press ⌘. Click to turn off.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find Cursor is on: double-press ⌘. Click to turn off."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "找鼠标已开启：连按两下 ⌘，点击关闭"
-          }
-        }
-      }
-    },
     "Try it": {
       "localizations": {
         "en": {
@@ -6881,34 +6849,226 @@
         }
       }
     },
-    "Accessibility permission is not granted yet. Double-pressing ⌘ does nothing until you allow Peek.": {
+    "Double-press a key, use a shortcut or shake the mouse to highlight the pointer": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accessibility permission is not granted yet. Double-pressing ⌘ does nothing until you allow Peek."
+            "value": "Double-press a key, use a shortcut or shake the mouse to highlight the pointer"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有辅助功能权限，允许 Peek 之前连按 ⌘ 不会有反应。"
+            "value": "双击按键、按快捷键或甩鼠标，高亮指针位置"
           }
         }
       }
     },
-    "Peek uses Accessibility only to notice when you double-press ⌘. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed.": {
+    "Find Cursor is on. Click to turn off.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Peek uses Accessibility only to notice when you double-press ⌘. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed."
+            "value": "Find Cursor is on. Click to turn off."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Peek 只用辅助功能权限识别你是否连按了两下 ⌘，不记录、不上传任何内容。\n\n请在 系统设置 → 隐私与安全性 → 辅助功能 中打开 Peek，立即生效，不用重启。"
+            "value": "找鼠标已开启，点击关闭"
+          }
+        }
+      }
+    },
+    "Double-press": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Double-press"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双击"
+          }
+        }
+      }
+    },
+    "Shake to find": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shake to find"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "甩鼠标"
+          }
+        }
+      }
+    },
+    "Quickly move the mouse left and right a few times": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quickly move the mouse left and right a few times"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速左右甩几下鼠标"
+          }
+        }
+      }
+    },
+    "Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; the shortcut and shake still work.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility permission is not granted yet. Double-pressing does nothing until you allow Peek; the shortcut and shake still work."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有辅助功能权限，允许 Peek 之前双击按键不会有反应；快捷键和甩鼠标不受影响。"
+          }
+        }
+      }
+    },
+    "Peek uses Accessibility only to notice when you double-press a modifier key. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed. The shortcut and mouse shake work without it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek uses Accessibility only to notice when you double-press a modifier key. Nothing is recorded or uploaded.\n\nTurn on Peek in System Settings → Privacy & Security → Accessibility. It takes effect right away, no restart needed. The shortcut and mouse shake work without it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek 只用辅助功能权限识别你是否双击了修饰键，不记录、不上传任何内容。\n\n请在 系统设置 → 隐私与安全性 → 辅助功能 中打开 Peek，立即生效，不用重启。快捷键和甩鼠标不需要这个权限。"
+          }
+        }
+      }
+    },
+    "Effect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "效果"
+          }
+        }
+      }
+    },
+    "Aurora": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aurora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极光环"
+          }
+        }
+      }
+    },
+    "Spotlight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聚光灯"
+          }
+        }
+      }
+    },
+    "Radar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雷达"
+          }
+        }
+      }
+    },
+    "Crosshair": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crosshair"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "十字准星"
+          }
+        }
+      }
+    },
+    "Focus": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focus"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对焦框"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
           }
         }
       }

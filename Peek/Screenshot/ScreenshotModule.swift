@@ -19,15 +19,15 @@ final class ScreenshotModule: FeatureModule {
     private init() {}
 
     func enable() {
-        HotKeyCenter.shared.onFire = { [weak self] in self?.start() }
-        hotKeyRegistered = HotKeyCenter.shared.register(store.screenshotHotKey)
+        hotKeyRegistered = HotKeyCenter.shared.register(store.screenshotHotKey, for: .screenshot) { [weak self] in
+            self?.start()
+        }
     }
 
     func disable() {
         session?.close()
         session = nil
-        HotKeyCenter.shared.unregister()
-        HotKeyCenter.shared.onFire = nil
+        HotKeyCenter.shared.unregister(.screenshot)
     }
 
     /// 改快捷键。失败时保留旧的并返回 false。
@@ -37,8 +37,8 @@ final class ScreenshotModule: FeatureModule {
             store.screenshotHotKey = combo
             return true
         }
-        guard HotKeyCenter.shared.register(combo) else {
-            hotKeyRegistered = HotKeyCenter.shared.current != nil
+        guard HotKeyCenter.shared.register(combo, for: .screenshot, onFire: { [weak self] in self?.start() }) else {
+            hotKeyRegistered = HotKeyCenter.shared.current(.screenshot) != nil
             return false
         }
         store.screenshotHotKey = combo
