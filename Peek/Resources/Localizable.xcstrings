@@ -6800,6 +6800,70 @@
           }
         }
       }
+    },
+    "Find Cursor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Cursor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找鼠标"
+          }
+        }
+      }
+    },
+    "Shake the mouse or press the shortcut to highlight the pointer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shake the mouse or press the shortcut to highlight the pointer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速晃动鼠标或按快捷键，高亮指针位置"
+          }
+        }
+      }
+    },
+    "Find Cursor is on: shake the mouse or press %@. Click to turn off.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Cursor is on: shake the mouse or press %@. Click to turn off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找鼠标已开启：晃动鼠标或按 %@，点击关闭"
+          }
+        }
+      }
+    },
+    "Find Cursor is off. Click to turn on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find Cursor is off. Click to turn on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找鼠标已关闭，点击开启"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

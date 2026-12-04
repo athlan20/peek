@@ -324,6 +324,9 @@ struct SettingsView: View {
 
                 Rectangle().fill(PanelPalette.divider).frame(height: 1)
                 switcherSection
+
+                Rectangle().fill(PanelPalette.divider).frame(height: 1)
+                findCursorSection
             }
             .padding(2)
         }
@@ -402,6 +405,46 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var findCursorSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: findCursorEnabledSelection) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Find Cursor")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(PanelPalette.textPrimary)
+                    Text("Shake the mouse or press the shortcut to highlight the pointer")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(PanelPalette.textMuted)
+                }
+            }
+            .toggleStyle(.switch)
+            .tint(PanelPalette.cpuAccent)
+
+            if model.findCursorEnabled {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Shortcut")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(PanelPalette.textPrimary)
+                        if model.findCursorHotKeyConflict {
+                            Text("That shortcut is already in use. The previous one is kept.")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(PanelPalette.thermalAccent)
+                        }
+                    }
+                    Spacer()
+                    ShortcutRecorder(combo: model.findCursorHotKey) { model.setFindCursorHotKey($0) }
+                }
+            }
+        }
+    }
+
+    private var findCursorEnabledSelection: Binding<Bool> {
+        Binding(
+            get: { model.findCursorEnabled },
+            set: { model.setFindCursorEnabled($0) })
     }
 
     private var switcherEnabledSelection: Binding<Bool> {
