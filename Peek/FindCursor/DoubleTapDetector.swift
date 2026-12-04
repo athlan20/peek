@@ -1,6 +1,6 @@
 import Foundation
 
-/// 判断是不是“单独双击 ⌘”。规则见 docs/find-cursor.md。
+/// 判断是不是“单独双击某个修饰键”（默认 ⌘，下面以 ⌘ 为例）。规则见 docs/find-cursor.md。
 ///
 /// 一次“单击”= ⌘ 按下到松开不超过 `maxPress` 秒，期间没按别的键、没加别的修饰键。
 /// 第一次松开到第二次按下不超过 `maxGap` 秒，第二次也是干净的单击，就判定为双击。
@@ -16,8 +16,8 @@ struct DoubleTapDetector {
     /// 上一次干净单击松开的时间。
     private var lastTapUp: TimeInterval?
 
-    /// 修饰键变化。`command`：⌘ 是否按着；`others`：⌃⌥⇧ 或 Fn 是否有按着的。返回是否判定为双击。
-    mutating func modifiersChanged(command: Bool, others: Bool, time: TimeInterval) -> Bool {
+    /// 修饰键变化。`key`：目标修饰键是否按着；`others`：其他修饰键（含 Fn）是否有按着的。返回是否判定为双击。
+    mutating func modifiersChanged(key command: Bool, others: Bool, time: TimeInterval) -> Bool {
         defer { commandDown = command }
         if others {
             dirty = true

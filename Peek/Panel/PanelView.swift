@@ -155,7 +155,7 @@ struct PanelView: View {
             }
             .help(
                 modules.isEnabled(FindCursorModule.moduleID)
-                    ? Text("Find Cursor is on: double-press ⌘. Click to turn off.")
+                    ? Text("Find Cursor is on. Click to turn off.")
                     : Text("Find Cursor is off. Click to turn on."))
 
             Spacer()
