@@ -233,7 +233,7 @@ struct SwitcherKeyResult: Equatable {
 struct SwitcherKeyMachine {
     var trigger: SwitcherTrigger
     private(set) var isActive = false
-    /// 窗口列表是否展开，由模块在展开和收起时同步设置。展开时 Tab、方向键、Esc、⌫ 的含义不同。
+    /// 窗口列表是否展开，由模块在展开和收起时同步设置。展开时方向键、Esc、⌫ 的含义不同。
     var windowsExpanded = false
     /// 已吞掉 keyDown 的按键，对应的 keyUp 也要吞掉。
     private var swallowedDown = Set<Int>()
@@ -292,11 +292,8 @@ struct SwitcherKeyMachine {
         let shift = input.modifiers.contains(.shift)
         switch input.keyCode {
         case kVK_Tab:
-            if expanded {
-                command = shift ? .windowPrevious : .windowNext
-            } else {
-                command = shift ? .previous : .next
-            }
+            // Tab 只在应用之间切，展开时也一样（会收起窗口列表）；窗口只靠 ↑↓ 和数字键选。
+            command = shift ? .previous : .next
         case kVK_RightArrow:
             command = .next
         case kVK_LeftArrow:
