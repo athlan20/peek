@@ -440,7 +440,9 @@ final class SwitcherModule: FeatureModule {
             guard !app.isTerminated, !app.isActive, let url = app.bundleURL else { return }
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
-            NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in }
+            // 不传 completion：在 @MainActor 上下文里写的闭包会被推断成主线程隔离，而 LaunchServices
+            // 在自己的 open-queue 上回调，Swift 6 的隔离检查会直接 trap 让进程崩溃。
+            NSWorkspace.shared.openApplication(at: url, configuration: config)
         }
     }
 }
