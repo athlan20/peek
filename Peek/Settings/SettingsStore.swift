@@ -15,6 +15,7 @@ import Foundation
 /// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
 /// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌘-Tab（接管系统切换器）。
 /// - `findCursor.style`：找鼠标光圈效果（`aurora` / `spotlight` / `radar` / `crosshair` / `focus`），缺省 `aurora`。
+/// - `findCursor.duration`：找鼠标动画总时长（秒，0.8 / 1 / 1.5 / 2 / 3 / 5），缺省 1.5。
 /// - `findCursor.doubleTap`：双击哪个修饰键触发（`command` / `option` / `control` / `shift` / `off`），缺省 `command`。
 /// - `switcher.expandDelayMs`：应用切换自动展开窗口列表的延迟（毫秒，200–1000），缺省 400。
 ///
@@ -32,6 +33,7 @@ struct SettingsStore {
     static let switcherTriggerKey = "switcher.trigger"
     static let findCursorStyleKey = "findCursor.style"
     static let findCursorDoubleTapKey = "findCursor.doubleTap"
+    static let findCursorDurationKey = "findCursor.duration"
     static let switcherExpandDelayKey = "switcher.expandDelayMs"
 
     /// 面板打开时可选的采样间隔（秒）。
@@ -211,6 +213,15 @@ struct SettingsStore {
     var findCursorStyle: FindCursorStyle {
         get { defaults.string(forKey: Self.findCursorStyleKey).flatMap(FindCursorStyle.init) ?? .default }
         nonmutating set { defaults.set(newValue.rawValue, forKey: Self.findCursorStyleKey) }
+    }
+
+    /// 没有时回退到 1.5 秒；不在可选项里的值取最接近的一项。
+    var findCursorDuration: Double {
+        get {
+            guard defaults.object(forKey: Self.findCursorDurationKey) != nil else { return FindCursorDuration.default }
+            return FindCursorDuration.nearest(defaults.double(forKey: Self.findCursorDurationKey))
+        }
+        nonmutating set { defaults.set(FindCursorDuration.nearest(newValue), forKey: Self.findCursorDurationKey) }
     }
 
     /// 没有或不是有效值时回退到 ⌘。

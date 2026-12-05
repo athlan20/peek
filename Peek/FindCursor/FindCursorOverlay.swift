@@ -11,8 +11,8 @@ final class FindCursorOverlay {
     private var followTimer: Timer?
     private var endsAt: CFTimeInterval = 0
 
-    /// 显示（进行中就从头再来）。
-    func show(style: FindCursorStyle) {
+    /// 显示（进行中就从头再来）。`duration` 是总时长（秒），效果整体按比例加速或放慢。
+    func show(style: FindCursorStyle, duration: CFTimeInterval) {
         close()
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
@@ -24,18 +24,26 @@ final class FindCursorOverlay {
         root.frame = CGRect(origin: .zero, size: screen.frame.size)
 
         let effect = style.makeEffect()
+        let now = CACurrentMediaTime()
+        // 中间垫一层“时钟”：本地时间 = now + (t - now) × speed，效果仍按自己的节奏用 now 排动画，
+        // 整体在 duration 内播完。
+        let speed = duration > 0 ? effect.duration / duration : 1
+        let clock = CALayer()
+        clock.frame = root.bounds
+        clock.speed = Float(speed)
+        clock.timeOffset = now - now * speed
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        effect.install(in: root)
-        effect.move(to: local(mouse), bounds: root.bounds)
+        root.addSublayer(clock)
+        effect.install(in: clock)
+        effect.move(to: local(mouse), bounds: clock.bounds)
         Self.applyScale(screen.backingScaleFactor, to: root)
         CATransaction.commit()
 
         panel.orderFrontRegardless()
-        let now = CACurrentMediaTime()
         effect.start(at: now, reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         self.effect = effect
-        endsAt = now + effect.duration
+        endsAt = now + effect.duration / speed
 
         let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
