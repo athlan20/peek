@@ -49,7 +49,7 @@ final class FindCursorModule: FeatureModule {
 
     /// 亮光圈。
     func highlight() {
-        overlay.show(style: store.findCursorStyle)
+        overlay.show(style: store.findCursorStyle, duration: store.findCursorDuration)
     }
 
     // MARK: - 权限

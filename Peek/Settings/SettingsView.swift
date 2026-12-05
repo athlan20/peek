@@ -428,6 +428,15 @@ struct SettingsView: View {
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(PanelPalette.textPrimary)
                     Spacer()
+                    Picker("", selection: findCursorDurationSelection) {
+                        ForEach(FindCursorDuration.options, id: \.self) { seconds in
+                            Text(verbatim: FindCursorDuration.label(seconds)).tag(seconds)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .help(Text("Animation duration"))
                     Picker("", selection: findCursorStyleSelection) {
                         ForEach(FindCursorStyle.allCases) { style in
                             Text(style.title).tag(style)
@@ -472,6 +481,12 @@ struct SettingsView: View {
         Binding(
             get: { model.findCursorStyle },
             set: { model.setFindCursorStyle($0) })
+    }
+
+    private var findCursorDurationSelection: Binding<Double> {
+        Binding(
+            get: { model.findCursorDuration },
+            set: { model.setFindCursorDuration($0) })
     }
 
     private var findCursorDoubleTapSelection: Binding<DoubleTapKey> {
