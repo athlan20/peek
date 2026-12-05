@@ -122,6 +122,14 @@ final class FindCursorTests: XCTestCase {
         XCTAssertFalse(store.isModuleEnabled("findCursor"))
         XCTAssertEqual(store.findCursorStyle, .aurora)
         XCTAssertEqual(store.findCursorDoubleTap, .command)
+        XCTAssertEqual(store.findCursorDuration, 1.5)
+
+        store.findCursorDuration = 3
+        XCTAssertEqual(store.findCursorDuration, 3)
+        store.findCursorDuration = 4.4
+        XCTAssertEqual(store.findCursorDuration, 5)
+        defaults.set(0.1, forKey: SettingsStore.findCursorDurationKey)
+        XCTAssertEqual(store.findCursorDuration, 0.8)
 
         store.findCursorStyle = .focus
         store.findCursorDoubleTap = .off
