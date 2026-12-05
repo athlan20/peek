@@ -32,6 +32,7 @@ final class SettingsModel {
     var findCursorEnabled: Bool { FeatureModules.shared.isEnabled(FindCursorModule.moduleID) }
     private(set) var findCursorStyle: FindCursorStyle
     private(set) var findCursorDoubleTap: DoubleTapKey
+    private(set) var findCursorDuration: Double
 
     /// 功能模块：应用切换。
     var switcherEnabled: Bool { FeatureModules.shared.isEnabled(SwitcherModule.moduleID) }
@@ -47,6 +48,7 @@ final class SettingsModel {
         self.screenshotHotKey = store.screenshotHotKey
         self.findCursorStyle = store.findCursorStyle
         self.findCursorDoubleTap = store.findCursorDoubleTap
+        self.findCursorDuration = store.findCursorDuration
         self.whitelist = store.whitelist
         self.projectRoots = store.projectRoots
         self.refreshInterval = store.refreshInterval
@@ -146,6 +148,12 @@ final class SettingsModel {
     func setFindCursorStyle(_ style: FindCursorStyle) {
         store.findCursorStyle = style
         findCursorStyle = style
+        FindCursorModule.shared.highlight()
+    }
+
+    func setFindCursorDuration(_ seconds: Double) {
+        store.findCursorDuration = seconds
+        findCursorDuration = store.findCursorDuration
         FindCursorModule.shared.highlight()
     }
 
