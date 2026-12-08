@@ -4961,18 +4961,18 @@
         }
       }
     },
-    "Screen Recording permission is requested the first time you take a screenshot.": {
+    "Screenshots need Screen Recording permission.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Screen Recording permission is requested the first time you take a screenshot."
+            "value": "Screenshots need Screen Recording permission."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第一次截图时会请求“屏幕录制”权限。"
+            "value": "截图需要“屏幕录制”权限。"
           }
         }
       }
@@ -5021,6 +5021,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "截图已关闭，点击开启"
+          }
+        }
+      }
+    },
+    "Screenshot is on. Press %@ to capture.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot is on. Press %@ to capture."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图已开启，按 %@ 截图"
           }
         }
       }
