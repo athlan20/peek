@@ -30,6 +30,8 @@ final class ScreenshotSession {
     private let windows: [ScreenshotWindowInfo]
     private let store: SettingsStore
     private var onClose: (() -> Void)?
+    /// 贴图：交出渲染好的图、倍率和选区在屏幕上的位置。
+    private let onPin: (CGImage, CGFloat, CGRect) -> Void
     private var resignObserver: NSObjectProtocol?
 
     // 选区
@@ -51,8 +53,10 @@ final class ScreenshotSession {
     private var penPoints: [CGPoint] = []
     private(set) var interaction: Interaction = .none
 
-    init(context: CaptureContext, windows: [ScreenshotWindowInfo], store: SettingsStore, onClose: @escaping () -> Void) {
+    init(context: CaptureContext, windows: [ScreenshotWindowInfo], store: SettingsStore,
+         onPin: @escaping (CGImage, CGFloat, CGRect) -> Void, onClose: @escaping () -> Void) {
         self.context = context
+        self.onPin = onPin
         self.windows = windows
         self.store = store
         self.onClose = onClose
@@ -432,7 +436,8 @@ final class ScreenshotSession {
             redo: { [weak self] in self?.redo() },
             cancel: { [weak self] in self?.close() },
             save: { [weak self] in self?.finish(.save) },
-            copy: { [weak self] in self?.finish(.copy) })
+            copy: { [weak self] in self?.finish(.copy) },
+            pin: { [weak self] in self?.pin() })
     }
 
     func selectTool(_ tool: AnnotationTool?) {
@@ -534,6 +539,7 @@ final class ScreenshotSession {
                 return true
             case "c": finish(.copy); return true
             case "s": finish(.save); return true
+            case "t": pin(); return true
             default: break
             }
         }
@@ -553,13 +559,7 @@ final class ScreenshotSession {
         }
         switch output {
         case .copy:
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.declareTypes([.png, .tiff], owner: nil)
-            pasteboard.setData(png, forType: .png)
-            if let tiff = NSBitmapImageRep(cgImage: image).tiffRepresentation {
-                pasteboard.setData(tiff, forType: .tiff)
-            }
+            ScreenshotRenderer.copyToPasteboard(image, png: png)
             let toastCenter = selectionCenterOnScreen()
             close()
             if let toastCenter { ScreenshotToast.show("Copied to Clipboard", at: toastCenter) }
@@ -568,42 +568,36 @@ final class ScreenshotSession {
         }
     }
 
-    /// 选区中心的屏幕坐标，复制提示显示在这里。
-    private func selectionCenterOnScreen() -> CGPoint? {
+    /// 选区的屏幕坐标。
+    private func selectionRectOnScreen() -> CGRect? {
         guard let selection, let index = selectionScreen, screens.indices.contains(index) else { return nil }
         let entry = screens[index]
-        let rect = entry.panel.convertToScreen(entry.view.convert(selection, to: nil))
-        return CGPoint(x: rect.midX, y: rect.midY)
+        return entry.panel.convertToScreen(entry.view.convert(selection, to: nil))
     }
 
-    /// 弹出系统存储对话框：默认打开上次保存的文件夹，默认名 `peekshot_时间戳.jpg`。
-    /// 取消就回到编辑界面，选区和标注都保留。
+    /// 选区中心的屏幕坐标，复制提示显示在这里。
+    private func selectionCenterOnScreen() -> CGPoint? {
+        selectionRectOnScreen().map { CGPoint(x: $0.midX, y: $0.midY) }
+    }
+
+    /// 贴图：和复制一样渲染，关闭遮罩，在原位置按原大小开贴图窗口。不写剪贴板。
+    func pin() {
+        commitPendingText()
+        guard isEditing, let base = currentBase(), let frame = selectionRectOnScreen(),
+              let image = ScreenshotRenderer.render(base: base, annotations: document.items)
+        else { return }
+        close()
+        onPin(image, base.scale, frame)
+    }
+
+    /// 弹出系统存储对话框（见 `ScreenshotSaver`）。取消就回到编辑界面，选区和标注都保留。
     private func saveWithPanel(_ image: CGImage, scale: CGFloat) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.jpeg, .png]
-        panel.allowsOtherFileTypes = false
-        panel.isExtensionHidden = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = store.screenshotSaveDirectory()
-        panel.nameFieldStringValue = ScreenshotGeometry.fileName(for: Date())
-
-        let response = withOverlayLowered { panel.runModal() }
-        guard response == .OK, let url = panel.url else { return }
-
-        let format = ScreenshotGeometry.saveFormat(for: url)
-        guard let data = ScreenshotRenderer.encode(image, scale: scale, format: format) else {
-            presentError(title: "Couldn’t take the screenshot", message: "The image could not be created.")
-            return
-        }
-        do {
-            try data.write(to: url, options: .atomic)
-            // 下次默认打开这个文件夹，设置里的保存位置也跟着显示它。
-            store.screenshotSaveDirectoryPath = url.deletingLastPathComponent().path
-            close()
-        } catch {
-            presentError(
-                title: "Couldn’t save the screenshot",
-                message: "Check that Peek can write to the chosen folder.")
+        switch ScreenshotSaver.save(image, scale: scale, store: store, runModal: { panel in
+            self.withOverlayLowered { panel.runModal() }
+        }) {
+        case .saved: close()
+        case .cancelled: break
+        case .failed(let title, let message): presentError(title: title, message: message)
         }
     }
 
@@ -630,4 +624,43 @@ final class ScreenshotSession {
 
 extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// 存储对话框和写文件，截图会话与贴图窗口共用：默认打开上次保存的文件夹，默认名 `peekshot_时间戳.jpg`。
+@MainActor
+enum ScreenshotSaver {
+    enum Result {
+        case saved, cancelled
+        case failed(title: String.LocalizationValue, message: String.LocalizationValue)
+    }
+
+    static func save(
+        _ image: CGImage, scale: CGFloat, store: SettingsStore,
+        runModal: (NSSavePanel) -> NSApplication.ModalResponse
+    ) -> Result {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.jpeg, .png]
+        panel.allowsOtherFileTypes = false
+        panel.isExtensionHidden = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = store.screenshotSaveDirectory()
+        panel.nameFieldStringValue = ScreenshotGeometry.fileName(for: Date())
+
+        guard runModal(panel) == .OK, let url = panel.url else { return .cancelled }
+
+        let format = ScreenshotGeometry.saveFormat(for: url)
+        guard let data = ScreenshotRenderer.encode(image, scale: scale, format: format) else {
+            return .failed(title: "Couldn’t take the screenshot", message: "The image could not be created.")
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+            // 下次默认打开这个文件夹，设置里的保存位置也跟着显示它。
+            store.screenshotSaveDirectoryPath = url.deletingLastPathComponent().path
+            return .saved
+        } catch {
+            return .failed(
+                title: "Couldn’t save the screenshot",
+                message: "Check that Peek can write to the chosen folder.")
+        }
+    }
 }

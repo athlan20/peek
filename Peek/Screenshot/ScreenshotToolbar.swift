@@ -50,6 +50,7 @@ struct ScreenshotToolbarActions {
     var cancel: () -> Void
     var save: () -> Void
     var copy: () -> Void
+    var pin: () -> Void
 }
 
 /// 选区旁的工具栏：一行，细边框胶囊，当前项用皮肤强调色。
