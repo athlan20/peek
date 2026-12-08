@@ -114,6 +114,10 @@ final class PinView: NSView {
         hud.layer?.cornerRadius = 6
         hud.alphaValue = 0
         addSubview(hud)
+        // 贴图窗口不一定是 key，用 activeAlways 的追踪区域保证悬停时也能换光标。
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.activeAlways, .cursorUpdate, .mouseEnteredAndExited, .inVisibleRect],
+            owner: self, userInfo: nil))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -127,6 +131,13 @@ final class PinView: NSView {
 
     // MARK: - 鼠标
 
+    /// 悬停是张开的手，按住拖动时是握紧的手，提示可以拖动。
+    private var hoverCursor: NSCursor { dragStart == nil ? .openHand : .closedHand }
+
+    override func cursorUpdate(with event: NSEvent) { hoverCursor.set() }
+    override func mouseEntered(with event: NSEvent) { hoverCursor.set() }
+    override func mouseExited(with event: NSEvent) { if dragStart == nil { NSCursor.arrow.set() } }
+
     override func mouseDown(with event: NSEvent) {
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -136,16 +147,22 @@ final class PinView: NSView {
             return
         }
         if let window { dragStart = (NSEvent.mouseLocation, window.frame.origin) }
+        NSCursor.closedHand.set()
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard let start = dragStart, let window else { return }
+        NSCursor.closedHand.set()
         let mouse = NSEvent.mouseLocation
         window.setFrameOrigin(CGPoint(x: start.origin.x + mouse.x - start.mouse.x,
                                       y: start.origin.y + mouse.y - start.mouse.y))
     }
 
-    override func mouseUp(with event: NSEvent) { dragStart = nil }
+    override func mouseUp(with event: NSEvent) {
+        dragStart = nil
+        let inside = window.map { $0.frame.contains(NSEvent.mouseLocation) } ?? false
+        (inside ? NSCursor.openHand : NSCursor.arrow).set()
+    }
 
     override func scrollWheel(with event: NSEvent) {
         let rate: CGFloat = event.hasPreciseScrollingDeltas ? 0.01 : 0.05
@@ -204,6 +221,7 @@ final class PinView: NSView {
 
     private func closePin() {
         hudHide?.cancel()
+        NSCursor.arrow.set()
         guard let panel = window as? PinPanel else { return }
         manager?.remove(panel)
     }
