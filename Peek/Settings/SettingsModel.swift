@@ -127,6 +127,7 @@ final class SettingsModel {
     func setScreenshotEnabled(_ enabled: Bool) {
         FeatureModules.shared.setEnabled(ScreenshotModule.moduleID, enabled)
         screenshotHotKeyConflict = enabled && !ScreenshotModule.shared.hotKeyRegistered
+        if enabled { ScreenshotModule.shared.promptForPermissionIfNeeded() }
     }
 
     func setScreenshotHotKey(_ combo: KeyCombo) {
