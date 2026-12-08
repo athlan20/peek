@@ -13,6 +13,8 @@ struct PanelView: View {
     var modules: FeatureModules = .shared
 
     @State private var refreshRotation: Double = 0
+    /// 刚开启截图后，图标上方短暂显示的快捷键提示。
+    @State private var screenshotHint: String?
 
     private var snapshot: SystemSnapshot { monitor.snapshot }
     private var open: DestinationOpener { DestinationOpener(openWindow: openWindow) }
@@ -107,6 +109,7 @@ struct PanelView: View {
             PanelToolbarIconButton(
                 systemName: "arrow.clockwise",
                 label: Text("Refresh"),
+                tooltipAlignment: .leading,
                 rotationDegrees: refreshRotation
             ) {
                 withAnimation(.easeInOut(duration: 0.45)) {
@@ -118,19 +121,24 @@ struct PanelView: View {
             PanelToolbarIconButton(
                 systemName: "camera.viewfinder",
                 label: Text("Screenshot"),
+                tooltip: modules.isEnabled(ScreenshotModule.moduleID)
+                    ? Text("Screenshot is on (\(SettingsStore().screenshotHotKey.displayString)). Click to turn off.")
+                    : Text("Screenshot is off. Click to turn on."),
+                hint: screenshotHint.map { Text($0) },
                 isOn: modules.isEnabled(ScreenshotModule.moduleID)
             ) {
                 let id = ScreenshotModule.moduleID
-                modules.setEnabled(id, !modules.isEnabled(id))
+                let enable = !modules.isEnabled(id)
+                modules.setEnabled(id, enable)
+                if enable { screenshotEnabled() }
             }
-            .help(
-                modules.isEnabled(ScreenshotModule.moduleID)
-                    ? Text("Screenshot is on (\(SettingsStore().screenshotHotKey.displayString)). Click to turn off.")
-                    : Text("Screenshot is off. Click to turn on."))
 
             PanelToolbarIconButton(
                 systemName: "command",
                 label: Text("App Switcher"),
+                tooltip: modules.isEnabled(SwitcherModule.moduleID)
+                    ? Text("App switcher is on (\(SettingsStore().switcherTrigger.displayString)). Click to turn off.")
+                    : Text("App switcher is off. Click to turn on."),
                 isOn: modules.isEnabled(SwitcherModule.moduleID)
             ) {
                 let id = SwitcherModule.moduleID
@@ -138,14 +146,13 @@ struct PanelView: View {
                 modules.setEnabled(id, enable)
                 if enable { SwitcherModule.shared.promptForPermissionIfNeeded() }
             }
-            .help(
-                modules.isEnabled(SwitcherModule.moduleID)
-                    ? Text("App switcher is on (\(SettingsStore().switcherTrigger.displayString)). Click to turn off.")
-                    : Text("App switcher is off. Click to turn on."))
 
             PanelToolbarIconButton(
                 systemName: "cursorarrow.rays",
                 label: Text("Find Cursor"),
+                tooltip: modules.isEnabled(FindCursorModule.moduleID)
+                    ? Text("Find Cursor is on. Click to turn off.")
+                    : Text("Find Cursor is off. Click to turn on."),
                 isOn: modules.isEnabled(FindCursorModule.moduleID)
             ) {
                 let id = FindCursorModule.moduleID
@@ -153,10 +160,6 @@ struct PanelView: View {
                 modules.setEnabled(id, enable)
                 if enable { FindCursorModule.shared.promptForPermissionIfNeeded() }
             }
-            .help(
-                modules.isEnabled(FindCursorModule.moduleID)
-                    ? Text("Find Cursor is on. Click to turn off.")
-                    : Text("Find Cursor is off. Click to turn on."))
 
             Spacer()
 
@@ -185,27 +188,44 @@ struct PanelView: View {
 
             PanelToolbarIconButton(
                 systemName: "cup.and.saucer",
-                label: Text("Buy the author a coffee ☕")
+                label: Text("Buy the author a coffee ☕"),
+                tooltipAlignment: .trailing
             ) {
                 NSWorkspace.shared.open(Self.sponsorURL)
             }
-            .help(Text("Buy the author a coffee ☕"))
 
             PanelToolbarIconButton(
                 systemName: "gearshape",
-                label: Text("Settings")
+                label: Text("Settings"),
+                tooltipAlignment: .trailing
             ) {
                 open(.settings)
             }
 
             PanelToolbarIconButton(
                 systemName: "rectangle.portrait.and.arrow.right",
-                label: Text("Quit Peek")
+                label: Text("Quit Peek"),
+                tooltipAlignment: .trailing
             ) {
                 NSApplication.shared.terminate(nil)
             }
         }
         .padding(.horizontal, 2)
+        .zIndex(1)
+    }
+
+    /// 在面板里刚开启截图：没授权就弹引导；已授权就在截图图标上方短暂提示快捷键。
+    private func screenshotEnabled() {
+        guard ScreenshotModule.shared.promptForPermissionIfNeeded() else { return }
+        guard ScreenshotModule.shared.hotKeyRegistered else { return }
+        let message = String(
+            format: L10n.text("Screenshot is on. Press %@ to capture."),
+            SettingsStore().screenshotHotKey.displayString)
+        screenshotHint = message
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            if screenshotHint == message { screenshotHint = nil }
+        }
     }
 }
 
@@ -247,12 +267,28 @@ private struct PanelActionButton: View {
 private struct PanelToolbarIconButton: View {
     let systemName: String
     let label: Text
+    /// 悬停提示的文字；不传就用 label。
+    var tooltip: Text? = nil
+    /// 提示气泡相对图标的对齐：靠左/靠右的图标用 leading/trailing，避免气泡超出面板。
+    var tooltipAlignment: HorizontalAlignment = .leading
+    /// 临时提示（如“截图已开启”），非 nil 时不等悬停直接显示。
+    var hint: Text? = nil
     var rotationDegrees: Double = 0
     /// 开关类按钮：开启时图标用强调色点亮。普通按钮传 nil。
     var isOn: Bool? = nil
     let action: () -> Void
 
     @State private var isHovered = false
+    @State private var showTip = false
+    /// 点击后到鼠标移开之前不再显示悬停提示。
+    @State private var tipSuppressed = false
+
+    private static let tipDelay: Duration = .milliseconds(350)
+
+    private var bubbleText: Text? {
+        if let hint { return hint }
+        return showTip && !tipSuppressed ? (tooltip ?? label) : nil
+    }
 
     private var foreground: Color {
         if isOn == true { return PanelPalette.networkAccent }
@@ -260,7 +296,11 @@ private struct PanelToolbarIconButton: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            tipSuppressed = true
+            showTip = false
+            action()
+        } label: {
             Image(systemName: systemName)
                 .font(.system(size: 13.5, weight: .regular))
                 .rotationEffect(.degrees(rotationDegrees))
@@ -276,7 +316,49 @@ private struct PanelToolbarIconButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn == true ? .isSelected : [])
-        .onHover { isHovered = $0 }
+        .onHover { hovering in
+            isHovered = hovering
+            if !hovering { tipSuppressed = false }
+        }
+        .task(id: isHovered) {
+            guard isHovered else { showTip = false; return }
+            try? await Task.sleep(for: Self.tipDelay)
+            if !Task.isCancelled { showTip = true }
+        }
+        .overlay(alignment: Alignment(horizontal: tooltipAlignment, vertical: .top)) {
+            if let text = bubbleText {
+                PanelTooltipBubble(text: text)
+                    .offset(y: -32)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: bubbleText == nil)
+    }
+}
+
+/// 图标上方的小气泡：用面板配色，随皮肤变化；不参与布局，不拦截鼠标。
+private struct PanelTooltipBubble: View {
+    let text: Text
+
+    var body: some View {
+        text
+            .font(.system(size: 11))
+            .foregroundStyle(PanelPalette.textPrimary)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(PanelPalette.overlayBackground)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(PanelPalette.controlBorder, lineWidth: 0.8)
+            }
+            .shadow(color: PanelPalette.cardShadow, radius: 3, x: 0, y: 1)
     }
 }
 
