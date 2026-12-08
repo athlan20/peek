@@ -115,6 +115,27 @@ enum ScreenshotGeometry {
         return CGPoint(x: x, y: y)
     }
 
+    /// 贴图按钮的直径。
+    static let pinButtonDiameter: CGFloat = 28
+
+    /// 贴图按钮位置：默认在选区右上角外侧；右边放不下（离屏幕右边不足 4 点）放选区左上角外侧；
+    /// 左边也放不下放选区内右上角。y 始终夹在 `bounds` 内。
+    static func pinButtonOrigin(
+        selection: CGRect, diameter: CGFloat = pinButtonDiameter, in bounds: CGRect, gap: CGFloat = 8
+    ) -> CGPoint {
+        var x = selection.maxX + gap
+        var y = selection.minY
+        if x + diameter > bounds.maxX - 4 {
+            x = selection.minX - gap - diameter
+            if x < bounds.minX + 4 {
+                x = selection.maxX - gap - diameter
+                y = selection.minY + gap
+            }
+        }
+        y = min(max(y, bounds.minY), bounds.maxY - diameter)
+        return CGPoint(x: x, y: y)
+    }
+
     // MARK: - 文件名
 
     /// 存储对话框里的默认文件名：`peekshot_20261202_153012.jpg`。

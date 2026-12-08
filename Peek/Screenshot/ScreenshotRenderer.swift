@@ -21,6 +21,18 @@ enum ScreenshotRenderer {
         return ctx.makeImage()
     }
 
+    /// 把图写入通用剪贴板：PNG 加 TIFF，微信、备忘录等都能直接粘贴。
+    @MainActor
+    static func copyToPasteboard(_ image: CGImage, png: Data) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.declareTypes([.png, .tiff], owner: nil)
+        pasteboard.setData(png, forType: .png)
+        if let tiff = NSBitmapImageRep(cgImage: image).tiffRepresentation {
+            pasteboard.setData(tiff, forType: .tiff)
+        }
+    }
+
     enum Format { case png, jpeg }
 
     /// JPG 质量：截图里多是文字和细线，压得太狠会糊边。
