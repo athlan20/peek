@@ -129,6 +129,26 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(o.x, 0)
     }
 
+    func testPinButtonPlacement() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        let d = ScreenshotGeometry.pinButtonDiameter
+        // 默认：选区右上角外侧。
+        var o = ScreenshotGeometry.pinButtonOrigin(selection: CGRect(x: 100, y: 100, width: 300, height: 200), in: bounds)
+        XCTAssertEqual(o, CGPoint(x: 408, y: 100))
+        // 右边放不下：选区左上角外侧。
+        o = ScreenshotGeometry.pinButtonOrigin(selection: CGRect(x: 500, y: 100, width: 480, height: 200), in: bounds)
+        XCTAssertEqual(o, CGPoint(x: 500 - 8 - d, y: 100))
+        // 右边刚好离屏幕右边 4 点：仍放得下。
+        o = ScreenshotGeometry.pinButtonOrigin(selection: CGRect(x: 100, y: 100, width: 1000 - 4 - d - 8 - 100, height: 200), in: bounds)
+        XCTAssertEqual(o.x, 1000 - 4 - d)
+        // 左右都放不下（全屏）：选区内右上角。
+        o = ScreenshotGeometry.pinButtonOrigin(selection: bounds, in: bounds)
+        XCTAssertEqual(o, CGPoint(x: 1000 - 8 - d, y: 8))
+        // y 夹在屏幕内。
+        o = ScreenshotGeometry.pinButtonOrigin(selection: CGRect(x: 100, y: -20, width: 300, height: 200), in: bounds)
+        XCTAssertEqual(o.y, 0)
+    }
+
     // MARK: - 窗口命中
 
     func testWindowHitPicksFrontmostAndFilters() {
