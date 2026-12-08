@@ -296,7 +296,7 @@ struct SettingsView: View {
                     .tint(PanelPalette.cpuAccent)
 
                     if model.screenshotEnabled {
-                        Text("Screen Recording permission is requested the first time you take a screenshot.")
+                        Text("Screenshots need Screen Recording permission.")
                             .font(.system(size: 10.5))
                             .foregroundStyle(PanelPalette.textMuted)
                             .fixedSize(horizontal: false, vertical: true)

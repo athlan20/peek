@@ -93,6 +93,15 @@ final class ScreenshotModule: FeatureModule {
 
     // MARK: - 权限引导
 
+    /// 从面板或设置里刚打开模块时调用：没授权就弹引导。返回 true 表示已授权、没有弹窗。
+    @discardableResult
+    func promptForPermissionIfNeeded() -> Bool {
+        guard FeatureModules.shared.isEnabled(id) else { return true }
+        guard !ScreenCapturePermission.isGranted else { return true }
+        showPermissionAlert()
+        return false
+    }
+
     private func showPermissionAlert() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
