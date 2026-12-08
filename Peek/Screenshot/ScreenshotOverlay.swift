@@ -28,6 +28,7 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     private let snapshot: ScreenSnapshot
     private let canvas: OverlayCanvas
     private let toolbarHost: NSHostingView<AnyView>
+    private let pinHost: NSHostingView<AnyView>
     private var textField: NSTextField?
     private var textStyle = AnnotationStyle()
 
@@ -44,6 +45,10 @@ final class OverlayView: NSView, NSTextFieldDelegate {
             rootView: AnyView(
                 ScreenshotToolbarView(state: session.editor, actions: toolbarActions)
                     .environment(\.locale, LanguageManager.shared.locale)))
+        self.pinHost = NSHostingView(
+            rootView: AnyView(
+                PinButtonView(action: toolbarActions.pin)
+                    .environment(\.locale, LanguageManager.shared.locale)))
         super.init(frame: .zero)
         wantsLayer = true
         layer?.contents = snapshot.image
@@ -54,6 +59,9 @@ final class OverlayView: NSView, NSTextFieldDelegate {
         toolbarHost.isHidden = true
         toolbarHost.frame = CGRect(origin: .zero, size: ScreenshotToolbarView.size)
         addSubview(toolbarHost)
+        pinHost.isHidden = true
+        pinHost.frame = CGRect(origin: .zero, size: PinButtonView.size)
+        addSubview(pinHost)
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect],
@@ -73,10 +81,13 @@ final class OverlayView: NSView, NSTextFieldDelegate {
         guard let session else { return }
         let show = session.isEditing && session.selectionScreen == index
         toolbarHost.isHidden = !show
+        pinHost.isHidden = !show
         if show, let selection = session.selection {
             let origin = ScreenshotGeometry.toolbarOrigin(
                 selection: selection, size: ScreenshotToolbarView.size, in: bounds)
             toolbarHost.frame = CGRect(origin: origin, size: ScreenshotToolbarView.size)
+            pinHost.frame = CGRect(
+                origin: ScreenshotGeometry.pinButtonOrigin(selection: selection, in: bounds), size: PinButtonView.size)
         }
         window?.invalidateCursorRects(for: self)
         updateCursor(at: window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) })
@@ -99,7 +110,8 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     private var clickOnToolbar = false
 
     private func isOnToolbar(_ point: CGPoint) -> Bool {
-        !toolbarHost.isHidden && toolbarHost.frame.contains(point)
+        (!toolbarHost.isHidden && toolbarHost.frame.contains(point))
+            || (!pinHost.isHidden && pinHost.frame.contains(point))
     }
 
     override func mouseDown(with event: NSEvent) {

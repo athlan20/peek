@@ -11,6 +11,8 @@ final class ScreenshotModule: FeatureModule {
     let id = ScreenshotModule.moduleID
     private let store = SettingsStore()
     private var session: ScreenshotSession?
+    /// 贴图归模块管，截图会话结束后仍保留。
+    private lazy var pins = PinManager(store: store)
     private var starting = false
 
     /// 最近一次注册快捷键是否成功（设置里据此提示被占用）。
@@ -26,6 +28,7 @@ final class ScreenshotModule: FeatureModule {
     func disable() {
         session?.close()
         session = nil
+        pins.closeAll()
         HotKeyCenter.shared.unregister()
         HotKeyCenter.shared.onFire = nil
     }
@@ -77,11 +80,11 @@ final class ScreenshotModule: FeatureModule {
             guard let self else { return }
             defer { starting = false }
             do {
-                let context = try await ScreenCaptureService.captureAll(screens: NSScreen.screens)
+                let context = try await ScreenCaptureService.captureAll(screens: NSScreen.screens, keeping: pins.windowIDs)
                 let windows = ScreenshotWindowList.current()
-                let new = ScreenshotSession(context: context, windows: windows, store: store) { [weak self] in
-                    self?.session = nil
-                }
+                let new = ScreenshotSession(context: context, windows: windows, store: store,
+                    onPin: { [weak self] image, scale, frame in self?.pins.add(image: image, scale: scale, frame: frame) },
+                    onClose: { [weak self] in self?.session = nil })
                 session = new
                 new.start()
             } catch {

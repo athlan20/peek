@@ -34,12 +34,14 @@ struct CaptureContext {
 }
 
 enum ScreenCaptureService {
-    /// 对每块屏幕抓一张原生像素快照，排除 Peek 自己的窗口。
+    /// 对每块屏幕抓一张原生像素快照，排除 Peek 自己的窗口（`keptWindowIDs` 里的贴图窗口除外，它们是屏幕上看得见的内容）。
     @MainActor
-    static func captureAll(screens: [NSScreen]) async throws -> CaptureContext {
+    static func captureAll(screens: [NSScreen], keeping keptWindowIDs: Set<CGWindowID> = []) async throws -> CaptureContext {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        let own = content.windows.filter { $0.owningApplication?.processID == ownPID }
+        let own = content.windows.filter {
+            $0.owningApplication?.processID == ownPID && !keptWindowIDs.contains($0.windowID)
+        }
         var snapshots: [ScreenSnapshot] = []
         for screen in screens {
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
