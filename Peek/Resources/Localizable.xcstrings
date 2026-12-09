@@ -1297,6 +1297,22 @@
         }
       }
     },
+    "Reached the height limit. Copied to Clipboard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reached the height limit. Copied to Clipboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达到高度上限，已复制到剪贴板"
+          }
+        }
+      }
+    },
     "Report an Issue": {
       "localizations": {
         "en": {
@@ -4797,6 +4813,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在执行…"
+          }
+        }
+      }
+    },
+    "Scroll the content to capture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scroll the content to capture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滚动内容开始截取"
+          }
+        }
+      }
+    },
+    "Scrolling Capture (⌘L)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrolling Capture (⌘L)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滚动截图 (⌘L)"
           }
         }
       }

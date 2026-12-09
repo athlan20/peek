@@ -38,6 +38,8 @@ final class ScreenshotEditorState {
     var style = AnnotationStyle()
     var canUndo = false
     var canRedo = false
+    /// 滚动截图可用：区域截图、没有标注、选区够大（见 `docs/screenshot.md` 第 13 节）。
+    var canScrollCapture = false
 }
 
 /// 工具栏回调。
@@ -51,6 +53,7 @@ struct ScreenshotToolbarActions {
     var save: () -> Void
     var copy: () -> Void
     var pin: () -> Void
+    var scrollCapture: () -> Void
 }
 
 /// 选区旁的工具栏：一行，细边框胶囊，当前项用皮肤强调色。
@@ -62,8 +65,8 @@ struct ScreenshotToolbarView: View {
     private static let dotWidth: CGFloat = 19  // 13 + 2 × 3
     private static let levelWidth: CGFloat = 22
     private static let separatorWidth: CGFloat = 5  // 1 + 2 × 2
-    private static let iconCount = AnnotationTool.allCases.count + 5  // 撤销、重做、取消、保存、完成
-    private static let separatorCount = 4
+    private static let iconCount = AnnotationTool.allCases.count + 6  // 撤销、重做、滚动截图、取消、保存、完成
+    private static let separatorCount = 5
     static let size: CGSize = {
         // 分步累加：写成一个长表达式时，CI 上较老的 Xcode 类型检查会超时。
         let colorCount = AnnotationColor.allCases.count
@@ -102,6 +105,10 @@ struct ScreenshotToolbarView: View {
             separator
             iconButton("arrow.uturn.backward", help: "Undo (⌘Z)", enabled: state.canUndo, action: actions.undo)
             iconButton("arrow.uturn.forward", help: "Redo (⇧⌘Z)", enabled: state.canRedo, action: actions.redo)
+            separator
+            iconButton(
+                "rectangle.expand.vertical", help: "Scrolling Capture (⌘L)", enabled: state.canScrollCapture,
+                action: actions.scrollCapture)
             separator
             iconButton("xmark", help: "Cancel (Esc)", action: actions.cancel)
             iconButton("square.and.arrow.down", help: "Save (⌘S)", action: actions.save)

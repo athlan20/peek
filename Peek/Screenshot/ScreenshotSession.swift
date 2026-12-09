@@ -32,6 +32,8 @@ final class ScreenshotSession {
     private var onClose: (() -> Void)?
     /// 贴图：交出渲染好的图、倍率和选区在屏幕上的位置。
     private let onPin: (CGImage, CGFloat, CGRect) -> Void
+    /// 进入滚动截图：交出所在屏幕和选区，之后截图会话结束。
+    private let onScrollCapture: (ScrollCaptureRequest) -> Void
     private var resignObserver: NSObjectProtocol?
 
     // 选区
@@ -54,9 +56,11 @@ final class ScreenshotSession {
     private(set) var interaction: Interaction = .none
 
     init(context: CaptureContext, windows: [ScreenshotWindowInfo], store: SettingsStore,
-         onPin: @escaping (CGImage, CGFloat, CGRect) -> Void, onClose: @escaping () -> Void) {
+         onPin: @escaping (CGImage, CGFloat, CGRect) -> Void,
+         onScrollCapture: @escaping (ScrollCaptureRequest) -> Void, onClose: @escaping () -> Void) {
         self.context = context
         self.onPin = onPin
+        self.onScrollCapture = onScrollCapture
         self.windows = windows
         self.store = store
         self.onClose = onClose
@@ -437,7 +441,8 @@ final class ScreenshotSession {
             cancel: { [weak self] in self?.close() },
             save: { [weak self] in self?.finish(.save) },
             copy: { [weak self] in self?.finish(.copy) },
-            pin: { [weak self] in self?.pin() })
+            pin: { [weak self] in self?.pin() },
+            scrollCapture: { [weak self] in self?.scrollCapture() })
     }
 
     func selectTool(_ tool: AnnotationTool?) {
@@ -511,6 +516,8 @@ final class ScreenshotSession {
     }
 
     func refresh() {
+        let canScroll = canScrollCapture
+        if editor.canScrollCapture != canScroll { editor.canScrollCapture = canScroll }
         for entry in screens { entry.view.sessionDidChange() }
     }
 
@@ -540,6 +547,7 @@ final class ScreenshotSession {
             case "c": finish(.copy); return true
             case "s": finish(.save); return true
             case "t": pin(); return true
+            case "l": scrollCapture(); return true
             default: break
             }
         }
@@ -588,6 +596,24 @@ final class ScreenshotSession {
         else { return }
         close()
         onPin(image, base.scale, frame)
+    }
+
+    /// 滚动截图能不能用：区域截图（不是窗口截图）、没有标注、选区至少 40×40 点。
+    var canScrollCapture: Bool {
+        guard isEditing, !isLocked, let selection, selectionScreen != nil else { return false }
+        return selection.width >= ScrollCaptureRequest.minSize && selection.height >= ScrollCaptureRequest.minSize
+    }
+
+    /// 进入滚动截图：关闭遮罩，由模块接手录制。
+    func scrollCapture() {
+        commitPendingText()
+        guard canScrollCapture, let selection, let index = selectionScreen, screens.indices.contains(index) else { return }
+        let entry = screens[index]
+        let request = ScrollCaptureRequest(
+            displayID: entry.snapshot.displayID, screenFrame: entry.panel.frame,
+            selection: selection, scale: entry.snapshot.scale)
+        close()
+        onScrollCapture(request)
     }
 
     /// 弹出系统存储对话框（见 `ScreenshotSaver`）。取消就回到编辑界面，选区和标注都保留。
