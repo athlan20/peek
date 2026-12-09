@@ -164,12 +164,29 @@ final class ScrollStitcherTests: XCTestCase {
         let tall = randomRows(300, seed: 9)
         var stitcher = ScrollStitcher()
         stitcher.add(frame(rowSlice(tall, from: 0, count: frameHeight)))
-        stitcher.add(frame(rowSlice(tall, from: 100, count: frameHeight)))
+        stitcher.add(frame(rowSlice(tall, from: 50, count: frameHeight)))
         let thumb = try XCTUnwrap(stitcher.thumbnail(maxWidth: 16, maxHeight: 50))
         XCTAssertEqual(thumb.width, 11)
         XCTAssertEqual(thumb.height, 50)
         let small = try XCTUnwrap(stitcher.thumbnail(maxWidth: 500, maxHeight: 500))
         XCTAssertEqual(small.width, width)
         XCTAssertEqual(small.height, 150)
+    }
+
+    func testPanelPlacementAndPinSize() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let size = CGSize(width: 176, height: 300)
+        // 右侧放得下：贴选区右边，顶端对齐。
+        let right = ScrollCaptureRequest.panelOrigin(selection: CGRect(x: 100, y: 200, width: 300, height: 400), size: size, in: bounds)
+        XCTAssertEqual(right, CGPoint(x: 412, y: 300))
+        // 右侧放不下：放左侧。
+        let left = ScrollCaptureRequest.panelOrigin(selection: CGRect(x: 600, y: 200, width: 390, height: 400), size: size, in: bounds)
+        XCTAssertEqual(left.x, 600 - 12 - 176)
+        // 两边都放不下：放选区内右侧。
+        let inside = ScrollCaptureRequest.panelOrigin(selection: CGRect(x: 0, y: 0, width: 1000, height: 800), size: size, in: bounds)
+        XCTAssertEqual(inside.x, 1000 - 12 - 176)
+        // 贴图：放得下不缩，放不下等比缩到 90% 以内。
+        XCTAssertEqual(ScrollCaptureRequest.pinSize(logical: CGSize(width: 300, height: 400), visible: bounds.size), CGSize(width: 300, height: 400))
+        XCTAssertEqual(ScrollCaptureRequest.pinSize(logical: CGSize(width: 500, height: 7200), visible: bounds.size), CGSize(width: 50, height: 720))
     }
 }
