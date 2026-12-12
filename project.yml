@@ -34,6 +34,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Peek
+        "SWIFT_OBJC_BRIDGING_HEADER[arch=x86_64]": Peek/System/NVMeSMART.h
         GENERATE_INFOPLIST_FILE: YES
         # 只在菜单栏常驻，不在 Dock 显示图标
         INFOPLIST_KEY_LSUIElement: YES
