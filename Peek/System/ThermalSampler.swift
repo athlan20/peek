@@ -11,6 +11,10 @@ struct ThermalSampler {
     /// 后台菜单栏仅展示 CPU 温度时单独记录 IOHID CPU 通道可用性，不干扰完整采样的 GPU/SSD 探测。
     private var hidCPUAvailable: Bool?
 
+    #if arch(x86_64)
+    private var ssdFallback = NVMeTemperatureFallback()
+    #endif
+
     /// 轻量采温：只读 CPU 温度，跳过风扇 / GPU / SSD 传感器，供后台菜单栏 `.temperature` 模式使用。
     mutating func sampleCPUTemperatureOnly() -> Double? {
         if let cpuTemp = SMCConnection.shared?.readCPUTemperature() {
@@ -53,6 +57,12 @@ struct ThermalSampler {
             if gpuTemp == nil { gpuTemp = hid.gpu }
             if ssdTemp == nil { ssdTemp = hid.ssd }
         }
+
+        #if arch(x86_64)
+        ssdTemp = ssdFallback.temperature(
+            existing: ssdTemp, supported: NVMeSMARTReader.isSupported,
+            readKelvin: NVMeSMARTReader.readKelvin)
+        #endif
 
         return ThermalStats(
             temperatureCelsius: cpuTemp,
