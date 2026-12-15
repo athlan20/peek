@@ -113,6 +113,87 @@ final class ScrollStitcherTests: XCTestCase {
         XCTAssertEqual(try pixels(of: image), expected(tall, rows: 220))
     }
 
+    func testScrollUpReconstructsOriginal() throws {
+        let tall = randomRows(600, seed: 11)
+        var stitcher = ScrollStitcher()
+        let positions = [400, 350, 290, 220, 160, 100]
+        for (i, y) in positions.enumerated() {
+            let r = stitcher.add(frame(rowSlice(tall, from: y, count: frameHeight)))
+            if i == 0 {
+                XCTAssertEqual(r, .first)
+            } else {
+                XCTAssertEqual(r, .prepended(rows: positions[i - 1] - y, offset: positions[i - 1] - y))
+            }
+        }
+        let total = 400 + frameHeight - 100
+        XCTAssertEqual(stitcher.height, total)
+        let image = try XCTUnwrap(stitcher.makeImage())
+        XCTAssertEqual(image.height, total)
+        let want = rowSlice(tall, from: 100, count: total)
+        XCTAssertEqual(try pixels(of: image), expected(want, rows: total))
+    }
+
+    func testScrollUpWithFixedHeaderAndFooter() throws {
+        let content = randomRows(600, seed: 12)
+        let head = randomRows(10, seed: 13)
+        let foot = randomRows(8, seed: 14)
+        let bodyHeight = frameHeight - 18
+        func make(_ y: Int) -> ScrollFrame {
+            frame(head + rowSlice(content, from: y, count: bodyHeight) + foot)
+        }
+        var stitcher = ScrollStitcher()
+        for y in [300, 250, 190, 120] { stitcher.add(make(y)) }
+        XCTAssertEqual(stitcher.fixedRows.header, 10)
+        XCTAssertEqual(stitcher.fixedRows.footer, 8)
+        let total = 10 + (300 - 120) + bodyHeight + 8
+        XCTAssertEqual(stitcher.height, total)
+        let image = try XCTUnwrap(stitcher.makeImage())
+        let want = head + rowSlice(content, from: 120, count: (300 - 120) + bodyHeight) + foot
+        XCTAssertEqual(try pixels(of: image), expected(want, rows: total))
+    }
+
+    func testBidirectionalScrollExtendsBothEndsWithoutDuplicatingMiddle() throws {
+        let tall = randomRows(600, seed: 15)
+        var stitcher = ScrollStitcher()
+        // 从中间 y = 200 开始，先向下滚到 260
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 200, count: frameHeight))), .first)
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 260, count: frameHeight))), .appended(rows: 60, offset: 60))
+        // 在已截区域内回滚（220）：跳过；回到顶部锚点（200）：duplicate
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 220, count: frameHeight))), .skipped)
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 200, count: frameHeight))), .duplicate)
+        // 继续向上滚超过起点：150、100
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 150, count: frameHeight))), .prepended(rows: 50, offset: 50))
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 100, count: frameHeight))), .prepended(rows: 50, offset: 50))
+        // 再滚回底部超过原底部锚点（260 -> 320）
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 260, count: frameHeight))), .duplicate)
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 320, count: frameHeight))), .appended(rows: 60, offset: 60))
+
+        let total = 320 + frameHeight - 100
+        XCTAssertEqual(stitcher.height, total)
+        let image = try XCTUnwrap(stitcher.makeImage())
+        let want = rowSlice(tall, from: 100, count: total)
+        XCTAssertEqual(try pixels(of: image), expected(want, rows: total))
+        // 缩略图在双向多段缓冲下也能正常生成
+        let thumb = try XCTUnwrap(stitcher.thumbnail(maxWidth: 16, maxHeight: 100))
+        XCTAssertEqual(thumb.height, 100)
+    }
+
+    func testScrollUpHeightCapTruncatesSeamlessly() throws {
+        let tall = randomRows(600, seed: 16)
+        var stitcher = ScrollStitcher(maxHeight: 250)
+        var last: ScrollStitcher.Result = .first
+        for y in [300, 240, 180, 120, 60] {
+            last = stitcher.add(frame(rowSlice(tall, from: y, count: frameHeight)))
+            if stitcher.hasReachedLimit { break }
+        }
+        // y=300 (100) -> y=240 (160) -> y=180 (220) -> y=120 需要 60，只剩 30，应取紧邻 180 上方的 30 行（即 150..<180）
+        XCTAssertEqual(last, .limitReached(rows: 30))
+        XCTAssertEqual(stitcher.height, 250)
+        let image = try XCTUnwrap(stitcher.makeImage())
+        let want = rowSlice(tall, from: 150, count: 250)
+        XCTAssertEqual(try pixels(of: image), expected(want, rows: 250))
+    }
+
     func testBlankFramesAreNotStitched() {
         var stitcher = ScrollStitcher()
         let blank = frame([UInt8](repeating: 255, count: width * frameHeight * 4))
@@ -188,5 +269,190 @@ final class ScrollStitcherTests: XCTestCase {
         // 贴图：放得下不缩，放不下等比缩到 90% 以内。
         XCTAssertEqual(ScrollCaptureRequest.pinSize(logical: CGSize(width: 300, height: 400), visible: bounds.size), CGSize(width: 300, height: 400))
         XCTAssertEqual(ScrollCaptureRequest.pinSize(logical: CGSize(width: 500, height: 7200), visible: bounds.size), CGSize(width: 50, height: 720))
+    }
+
+    func testBorderHitAndAdjustedSelection() {
+        // 上边条总长 216（200 宽 + 两侧各 8pt）
+        XCTAssertEqual(ScrollBorderHit.action(for: .top, along: 8, length: 216), .resize(.topLeft))
+        XCTAssertEqual(ScrollBorderHit.action(for: .top, along: 208, length: 216), .resize(.topRight))
+        XCTAssertEqual(ScrollBorderHit.action(for: .top, along: 108, length: 216), .resize(.top))
+        XCTAssertEqual(ScrollBorderHit.action(for: .top, along: 50, length: 216), .move)
+        // 左边条总长 200
+        XCTAssertEqual(ScrollBorderHit.action(for: .left, along: 100, length: 200), .resize(.left))
+        XCTAssertEqual(ScrollBorderHit.action(for: .left, along: 30, length: 200), .move)
+
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let initial = CGRect(x: 100, y: 100, width: 300, height: 400)
+        // 移动并夹紧在屏幕内
+        let moved = ScrollCaptureRequest.adjustedSelection(
+            from: initial, action: .move, start: CGPoint(x: 150, y: 100), current: CGPoint(x: 950, y: 50),
+            in: screen, scale: 2)
+        XCTAssertEqual(moved, CGRect(x: 700, y: 50, width: 300, height: 400))
+        // 拖右下角缩到小于 minSize，应保底 40×40
+        let shrunk = ScrollCaptureRequest.adjustedSelection(
+            from: initial, action: .resize(.bottomRight), start: CGPoint(x: 400, y: 500), current: CGPoint(x: 110, y: 110),
+            in: screen, scale: 2)
+        XCTAssertEqual(shrunk.width, ScrollCaptureRequest.minSize)
+        XCTAssertEqual(shrunk.height, ScrollCaptureRequest.minSize)
+    }
+
+    func testUniformMarginsNotLockedAsFixedHeaderOrFooter() throws {
+        // 顶部 30 行纯白留白 + 中间 100 行内容 + 底部 80 行纯白留白 + 更多内容
+        let topBlank = [UInt8](repeating: 245, count: 30 * width * 4)
+        let middle = randomRows(100, seed: 21)
+        let bottomBlank = [UInt8](repeating: 245, count: 80 * width * 4)
+        let lower = randomRows(200, seed: 22)
+        let tall = topBlank + middle + bottomBlank + lower
+
+        var stitcher = ScrollStitcher()
+        // 第一帧在 y=0（顶部 30 行纯白），第二帧滚到 y=10（顶部仍有 20 行纯白）
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 0, count: frameHeight))), .first)
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 10, count: frameHeight))), .appended(rows: 10, offset: 10))
+        // 纯色留白不应被锁成页眉/页脚
+        XCTAssertEqual(stitcher.fixedRows.header, 0)
+        XCTAssertEqual(stitcher.fixedRows.footer, 0)
+        // 继续滚动到下方的真实内容
+        for y in [40, 80, 120, 170, 220] {
+            let r = stitcher.add(frame(rowSlice(tall, from: y, count: frameHeight)))
+            if case .appended = r {} else { XCTFail("Expected appended at y=\(y), got \(r)") }
+        }
+        XCTAssertEqual(stitcher.height, 220 + frameHeight)
+    }
+
+    func testSubpixelJitterAndInnerScrollbarStillStitch() throws {
+        let tall = randomRows(500, seed: 23)
+        var stitcher = ScrollStitcher()
+        let positions = [0, 40, 85, 130, 180]
+        for (idx, y) in positions.enumerated() {
+            var bytes = rowSlice(tall, from: y, count: frameHeight)
+            // 给所有像素加 ±4 的轻微灰度抖动（模拟亚像素滚动抗锯齿）
+            let delta = (idx % 2 == 0) ? 4 : -4
+            for i in stride(from: 0, to: bytes.count, by: 4) {
+                for c in 0..<3 {
+                    let v = Int(bytes[i + c]) + delta
+                    bytes[i + c] = UInt8(min(max(v, 0), 255))
+                }
+            }
+            // 在选区内部（倒数第 8..7 列，不在 ignoreRight 内）画变化的滚动条
+            for row in 0..<frameHeight {
+                for x in (width - 8)..<(width - 6) {
+                    let i = (row * width + x) * 4
+                    let v: UInt8 = (row >= (idx * 15) && row < (idx * 15 + 30)) ? 120 : 240
+                    bytes[i] = v; bytes[i + 1] = v; bytes[i + 2] = v
+                }
+            }
+            let r = stitcher.add(frame(bytes))
+            if idx == 0 {
+                XCTAssertEqual(r, .first)
+            } else {
+                XCTAssertEqual(r, .appended(rows: y - positions[idx - 1], offset: y - positions[idx - 1]))
+            }
+        }
+        XCTAssertEqual(stitcher.height, 180 + frameHeight)
+    }
+
+    func testHoverHighlightBandStillStitches() throws {
+        let tall = randomRows(400, seed: 24)
+        var stitcher = ScrollStitcher()
+        XCTAssertEqual(stitcher.add(frame(rowSlice(tall, from: 0, count: frameHeight))), .first)
+        // 第二帧向下滚 30 行（重叠 70 行），其中 10 行（约 14%）被鼠标 hover 染成高亮色
+        var second = rowSlice(tall, from: 30, count: frameHeight)
+        for row in 20..<30 {
+            for x in 0..<width {
+                let i = (row * width + x) * 4
+                second[i] = 220; second[i + 1] = 230; second[i + 2] = 250
+            }
+        }
+        XCTAssertEqual(stitcher.add(frame(second)), .appended(rows: 30, offset: 30))
+        XCTAssertEqual(stitcher.height, 130)
+    }
+
+    func testBlankOverlapAtMaxOffsetDoesNotTieRealMatch() throws {
+        // 模拟聊天界面：每段内容之间夹着大于 minOverlap 的纯色空白带。
+        // 以前在 d = n - minOverlap 处，纯色空白与纯色空白重合得到 0-miss，会和真正的偏移打成 tie 导致跳帧。
+        let blank30 = [UInt8](repeating: 250, count: 30 * width * 4)
+        let blockA = randomRows(40, seed: 31)
+        let blockB = randomRows(40, seed: 32)
+        let blockC = randomRows(40, seed: 33)
+        let tall = blank30 + blockA + blank30 + blockB + blank30 + blockC + blank30
+
+        var stitcher = ScrollStitcher()
+        let positions = [140, 110, 80, 50, 20, 0]
+        for (idx, y) in positions.enumerated() {
+            let r = stitcher.add(frame(rowSlice(tall, from: y, count: frameHeight)))
+            if idx == 0 {
+                XCTAssertEqual(r, .first)
+            } else {
+                XCTAssertEqual(r, .prepended(rows: positions[idx - 1] - y, offset: positions[idx - 1] - y))
+            }
+        }
+        XCTAssertEqual(stitcher.height, 140 + frameHeight)
+        let image = try XCTUnwrap(stitcher.makeImage())
+        XCTAssertEqual(try pixels(of: image), expected(tall, rows: 140 + frameHeight))
+    }
+
+    func testSparseThinTextRowsStillStitch() throws {
+        // 模拟 560px 宽的浅色背景聊天界面：每行只有极稀疏的 1-2px 宽细文字笔画，且文字位置随行号变化。
+        let w = 560
+        let h = 200
+        let totalRows = 500
+        var tall = [UInt8](repeating: 250, count: totalRows * w * 4)
+        for y in 0..<totalRows {
+            // 每 12 行放一段 6 行高的稀疏细字（每次仅 4 个 1px 宽的笔画点），模拟短回复如 "好了"
+            if (y % 12) < 6 {
+                let textStart = 20 + ((y / 12) * 37) % 200
+                for k in 0..<4 {
+                    let x = textStart + k * 14 + (y % 5)
+                    let i = (y * w + x) * 4
+                    tall[i] = 35; tall[i + 1] = 35; tall[i + 2] = 35; tall[i + 3] = 255
+                }
+            }
+        }
+        var stitcher = ScrollStitcher(ignoreRight: 32)
+        let positions = [260, 220, 175, 130, 85, 40]
+        for (idx, y) in positions.enumerated() {
+            let slice = Array(tall[(y * w * 4)..<((y + h) * w * 4)])
+            let r = stitcher.add(ScrollFrame(width: w, height: h, bytes: slice))
+            if idx == 0 {
+                XCTAssertEqual(r, .first)
+            } else {
+                XCTAssertEqual(r, .prepended(rows: positions[idx - 1] - y, offset: positions[idx - 1] - y))
+            }
+        }
+        XCTAssertEqual(stitcher.height, 260 + h - 40)
+    }
+
+    func testSubtleLowContrastCardsStillStitch() throws {
+        // 模拟纯白背景（255）上的浅灰卡片/气泡（亮度 245，仅差 10），中间夹着不等高间距。
+        let w = 400
+        let h = 160
+        let totalRows = 450
+        var tall = [UInt8](repeating: 255, count: totalRows * w * 4)
+        // 不同高度、不同水平宽度的浅灰卡片（245）
+        let cards: [(y: Int, height: Int, x0: Int, x1: Int)] = [
+            (20, 22, 30, 320), (65, 18, 80, 350), (110, 26, 20, 280),
+            (165, 20, 60, 340), (210, 24, 40, 300), (265, 18, 90, 360),
+            (310, 28, 25, 310), (365, 22, 50, 330), (410, 20, 70, 350),
+        ]
+        for card in cards {
+            for y in card.y..<(card.y + card.height) {
+                for x in card.x0..<card.x1 {
+                    let i = (y * w + x) * 4
+                    tall[i] = 245; tall[i + 1] = 245; tall[i + 2] = 245; tall[i + 3] = 255
+                }
+            }
+        }
+        var stitcher = ScrollStitcher(ignoreRight: 16)
+        let positions = [0, 35, 75, 120, 165, 210, 255]
+        for (idx, y) in positions.enumerated() {
+            let slice = Array(tall[(y * w * 4)..<((y + h) * w * 4)])
+            let r = stitcher.add(ScrollFrame(width: w, height: h, bytes: slice))
+            if idx == 0 {
+                XCTAssertEqual(r, .first)
+            } else {
+                XCTAssertEqual(r, .appended(rows: positions[idx] - positions[idx - 1], offset: positions[idx] - positions[idx - 1]))
+            }
+        }
+        XCTAssertEqual(stitcher.height, 255 + h)
     }
 }
