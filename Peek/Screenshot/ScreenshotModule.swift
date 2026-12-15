@@ -11,6 +11,7 @@ final class ScreenshotModule: FeatureModule {
     let id = ScreenshotModule.moduleID
     private let store = SettingsStore()
     private var session: ScreenshotSession?
+    private var scrollSession: ScrollCaptureSession?
     /// 贴图归模块管，截图会话结束后仍保留。
     private lazy var pins = PinManager(store: store)
     private var starting = false
@@ -28,6 +29,8 @@ final class ScreenshotModule: FeatureModule {
     func disable() {
         session?.close()
         session = nil
+        scrollSession?.close()
+        scrollSession = nil
         pins.closeAll()
         HotKeyCenter.shared.unregister()
         HotKeyCenter.shared.onFire = nil
@@ -66,6 +69,10 @@ final class ScreenshotModule: FeatureModule {
     /// 快捷键和菜单共用的入口。再次触发等于退出当前截图。
     func start() {
         guard FeatureModules.shared.isEnabled(id) else { return }
+        if let scrollSession {
+            scrollSession.close()
+            return
+        }
         if let session {
             session.close()
             return
@@ -84,6 +91,7 @@ final class ScreenshotModule: FeatureModule {
                 let windows = ScreenshotWindowList.current()
                 let new = ScreenshotSession(context: context, windows: windows, store: store,
                     onPin: { [weak self] image, scale, frame in self?.pins.add(image: image, scale: scale, frame: frame) },
+                    onScrollCapture: { [weak self] request in self?.startScrollCapture(request) },
                     onClose: { [weak self] in self?.session = nil })
                 session = new
                 new.start()
@@ -92,6 +100,19 @@ final class ScreenshotModule: FeatureModule {
                 showPermissionAlert()
             }
         }
+    }
+
+    // MARK: - 滚动截图
+
+    private func startScrollCapture(_ request: ScrollCaptureRequest) {
+        guard FeatureModules.shared.isEnabled(id), scrollSession == nil else { return }
+        let new = ScrollCaptureSession(
+            request: request, store: store,
+            onPin: { [weak self] image, scale, frame in self?.pins.add(image: image, scale: scale, frame: frame) },
+            onStartFailed: { [weak self] in self?.showPermissionAlert() },
+            onClose: { [weak self] in self?.scrollSession = nil })
+        scrollSession = new
+        new.start()
     }
 
     // MARK: - 权限引导
