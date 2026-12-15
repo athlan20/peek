@@ -92,24 +92,33 @@ final class FindCursorTests: XCTestCase {
 
     func testFastShakeTriggers() {
         var d = ShakeDetector()
-        XCTAssertEqual(sweep(&d, sweeps: 8, distance: 100, step: 0.01), 4)
+        // 每笔 220 点、耗时 0.05s，4 次折返累计 880 点（0.25s 内）触发。
+        XCTAssertEqual(sweep(&d, sweeps: 8, distance: 220, step: 0.01), 4)
     }
 
     func testShortWigglesDoNotTrigger() {
         var d = ShakeDetector()
-        XCTAssertNil(sweep(&d, sweeps: 20, distance: 30, step: 0.01))
+        // 单笔 80 点小于 100 点阈值，快速来回也不触发。
+        XCTAssertNil(sweep(&d, sweeps: 20, distance: 80, step: 0.01))
+    }
+
+    func testInsufficientTotalDistanceDoesNotTrigger() {
+        var d = ShakeDetector()
+        // 单笔 120 点（4 次折返共 480 点 < 800 点），只晃两下不会误触发。
+        XCTAssertNil(sweep(&d, sweeps: 5, distance: 120, step: 0.01))
     }
 
     func testSlowBackAndForthDoesNotTrigger() {
         var d = ShakeDetector()
-        XCTAssertNil(sweep(&d, sweeps: 12, distance: 200, step: 0.1))
+        // 每笔耗时 0.2s，0.5s 窗口内凑不够 4 次折返。
+        XCTAssertNil(sweep(&d, sweeps: 12, distance: 240, step: 0.04))
     }
 
     func testShakeCooldown() {
         var d = ShakeDetector()
-        XCTAssertNotNil(sweep(&d, sweeps: 6, distance: 100, step: 0.01, start: 0))
-        XCTAssertNil(sweep(&d, sweeps: 12, distance: 100, step: 0.01, start: 0.3))
-        XCTAssertNotNil(sweep(&d, sweeps: 8, distance: 100, step: 0.01, start: 5))
+        XCTAssertNotNil(sweep(&d, sweeps: 6, distance: 220, step: 0.01, start: 0))
+        XCTAssertNil(sweep(&d, sweeps: 12, distance: 220, step: 0.01, start: 0.3))
+        XCTAssertNotNil(sweep(&d, sweeps: 8, distance: 220, step: 0.01, start: 5))
     }
 
     // MARK: - 设置
