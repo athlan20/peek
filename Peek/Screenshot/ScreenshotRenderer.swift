@@ -23,12 +23,13 @@ enum ScreenshotRenderer {
 
     /// 把图写入通用剪贴板：PNG 加 TIFF，微信、备忘录等都能直接粘贴。
     @MainActor
-    static func copyToPasteboard(_ image: CGImage, png: Data) {
+    static func copyToPasteboard(_ image: CGImage, png: Data, includeTIFF: Bool = true) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.declareTypes([.png, .tiff], owner: nil)
+        pasteboard.declareTypes(includeTIFF ? [.png, .tiff] : [.png], owner: nil)
         pasteboard.setData(png, forType: .png)
-        if let tiff = NSBitmapImageRep(cgImage: image).tiffRepresentation {
+        // TIFF 不压缩，超长图太占内存，调用方可以只写 PNG。
+        if includeTIFF, let tiff = NSBitmapImageRep(cgImage: image).tiffRepresentation {
             pasteboard.setData(tiff, forType: .tiff)
         }
     }
