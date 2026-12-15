@@ -12,8 +12,11 @@ final class ScreenshotModule: FeatureModule {
     private let store = SettingsStore()
     private var session: ScreenshotSession?
     private var scrollSession: ScrollCaptureSession?
+    private var ocrResults: OCRResultManager?
     /// 贴图归模块管，截图会话结束后仍保留。
-    private lazy var pins = PinManager(store: store)
+    private lazy var pins = PinManager(store: store) { [weak self] text, anchor in
+        self?.presentOCR(text, near: anchor)
+    }
     private var starting = false
 
     /// 最近一次注册快捷键是否成功（设置里据此提示被占用）。
@@ -32,6 +35,8 @@ final class ScreenshotModule: FeatureModule {
         scrollSession?.close()
         scrollSession = nil
         pins.closeAll()
+        ocrResults?.close()
+        ocrResults = nil
         HotKeyCenter.shared.unregister()
         HotKeyCenter.shared.onFire = nil
     }
@@ -91,6 +96,7 @@ final class ScreenshotModule: FeatureModule {
                 let windows = ScreenshotWindowList.current()
                 let new = ScreenshotSession(context: context, windows: windows, store: store,
                     onPin: { [weak self] image, scale, frame in self?.pins.add(image: image, scale: scale, frame: frame) },
+                    onOCR: { [weak self] text, anchor in self?.presentOCR(text, near: anchor) },
                     onScrollCapture: { [weak self] request in self?.startScrollCapture(request) },
                     onClose: { [weak self] in self?.session = nil })
                 session = new
@@ -100,6 +106,13 @@ final class ScreenshotModule: FeatureModule {
                 showPermissionAlert()
             }
         }
+    }
+
+    // MARK: - 文字识别
+
+    private func presentOCR(_ text: String, near anchor: CGRect?) {
+        if ocrResults == nil { ocrResults = OCRResultManager() }
+        ocrResults?.present(text: text, near: anchor)
     }
 
     // MARK: - 滚动截图

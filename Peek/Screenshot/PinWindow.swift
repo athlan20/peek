@@ -32,8 +32,12 @@ struct PinButtonView: View {
 final class PinManager {
     private var panels: [PinPanel] = []
     private let store: SettingsStore
+    private let onRecognizeText: (String, CGRect?) -> Void
 
-    init(store: SettingsStore) { self.store = store }
+    init(store: SettingsStore, onRecognizeText: @escaping (String, CGRect?) -> Void = { _, _ in }) {
+        self.store = store
+        self.onRecognizeText = onRecognizeText
+    }
 
     /// 贴图窗口的 ID。再次截图时不排除这些窗口，让贴图出现在新快照里。
     var windowIDs: Set<CGWindowID> { Set(panels.map { CGWindowID($0.windowNumber) }) }
@@ -55,6 +59,10 @@ final class PinManager {
 
     func closeAll() {
         for panel in panels { remove(panel) }
+    }
+
+    func presentOCR(_ text: String, anchor: CGRect?) {
+        onRecognizeText(text, anchor)
     }
 }
 
@@ -88,6 +96,7 @@ final class PinView: NSView {
     private var dragStart: (mouse: CGPoint, origin: CGPoint)?
     private let hud = NSTextField(labelWithString: "")
     private var hudHide: DispatchWorkItem?
+    private var ocrTask: Task<Void, Never>?
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -234,6 +243,24 @@ final class PinView: NSView {
         }
     }
 
+    @objc private func recognizeText() {
+        guard ocrTask == nil else { return }
+        let image = image
+        ocrTask = Task { [weak self] in
+            let text = await TextRecognizer.recognize(cgImage: image)
+            guard !Task.isCancelled, let self else { return }
+            self.ocrTask = nil
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let anchor = self.window?.frame
+            let center = anchor.map { CGPoint(x: $0.midX, y: $0.midY) }
+            if trimmed.isEmpty {
+                if let center { ScreenshotToast.show("No text found", at: center) }
+            } else {
+                self.manager?.presentOCR(trimmed, anchor: anchor)
+            }
+        }
+    }
+
     @objc private func saveAs() {
         NSApp.activate(ignoringOtherApps: true)
         let result = ScreenshotSaver.save(image, scale: scale, store: store) { $0.runModal() }
@@ -267,6 +294,7 @@ final class PinView: NSView {
         }
         menu.addItem(item("Copy", #selector(copyImage)))
         menu.addItem(item("Save As…", #selector(saveAs)))
+        menu.addItem(item("Recognize Text", #selector(recognizeText)))
         menu.addItem(.separator())
 
         let zoomMenu = NSMenu()
