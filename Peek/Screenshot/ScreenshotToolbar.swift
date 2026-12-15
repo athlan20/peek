@@ -85,10 +85,17 @@ struct ScreenshotToolbarView: View {
         return CGSize(width: width.rounded(.up), height: 36)
     }()
 
+    @Environment(\.locale) private var locale
     var state: ScreenshotEditorState
     var actions: ScreenshotToolbarActions
 
     private var accent: Color { PanelPalette.networkAccent }
+    private var isChineseLocale: Bool {
+        if locale == .autoupdatingCurrent {
+            return Locale.preferredLanguages.first?.hasPrefix("zh") == true
+        }
+        return locale.identifier.hasPrefix("zh")
+    }
 
     var body: some View {
         HStack(spacing: Self.spacing) {
@@ -112,9 +119,9 @@ struct ScreenshotToolbarView: View {
             iconButton(
                 "rectangle.expand.vertical", help: "Scrolling Capture (⌘L)", enabled: state.canScrollCapture,
                 action: actions.scrollCapture)
-            iconButton(
-                "text.viewfinder", help: "Recognize Text", enabled: state.canRecognizeText,
-                action: actions.recognizeText)
+            customIconButton(help: "Recognize Text", enabled: state.canRecognizeText, action: actions.recognizeText) {
+                OCRToolbarIcon(isChinese: isChineseLocale)
+            }
             separator
             iconButton("xmark", help: "Cancel (Esc)", action: actions.cancel)
             iconButton("square.and.arrow.down", help: "Save (⌘S)", action: actions.save)
@@ -138,11 +145,20 @@ struct ScreenshotToolbarView: View {
         _ symbol: String, help: LocalizedStringKey, active: Bool = false, enabled: Bool = true,
         tint: Color? = nil, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        customIconButton(help: help, active: active, enabled: enabled, tint: tint, action: action) {
             Image(systemName: symbol)
                 // 有些符号（如 textformat）在中文环境下会换成“格式”字样，图标一律用拉丁字形。
                 .environment(\.locale, Locale(identifier: "en"))
                 .font(.system(size: 13, weight: .regular))
+        }
+    }
+
+    private func customIconButton<Icon: View>(
+        help: LocalizedStringKey, active: Bool = false, enabled: Bool = true,
+        tint: Color? = nil, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon
+    ) -> some View {
+        Button(action: action) {
+            icon()
                 .foregroundStyle(active ? accent : (tint ?? PanelPalette.textPrimary))
                 .frame(width: Self.iconWidth, height: 26)
                 .background {
@@ -203,5 +219,63 @@ struct ScreenshotToolbarView: View {
         case .white: "White"
         case .black: "Black"
         }
+    }
+}
+
+/// 文字识别图标：四角取景框中间嵌“文”（中文界面）或“T”（英文界面）。
+private struct OCRToolbarIcon: View {
+    let isChinese: Bool
+
+    var body: some View {
+        ZStack {
+            ViewfinderCornersShape()
+                .stroke(style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+            Text(isChinese ? "文" : "T")
+                .font(.system(size: isChinese ? 8.5 : 9, weight: isChinese ? .medium : .semibold, design: .rounded))
+        }
+        .frame(width: 14, height: 14)
+    }
+}
+
+private struct ViewfinderCornersShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let inset: CGFloat = 0.75
+        let minX = rect.minX + inset
+        let maxX = rect.maxX - inset
+        let minY = rect.minY + inset
+        let maxY = rect.maxY - inset
+        let arm: CGFloat = 3.5
+        let radius: CGFloat = 1.6
+
+        var path = Path()
+        // 左上
+        path.move(to: CGPoint(x: minX, y: minY + arm))
+        path.addArc(
+            tangent1End: CGPoint(x: minX, y: minY),
+            tangent2End: CGPoint(x: minX + arm, y: minY),
+            radius: radius)
+        path.addLine(to: CGPoint(x: minX + arm, y: minY))
+        // 右上
+        path.move(to: CGPoint(x: maxX - arm, y: minY))
+        path.addArc(
+            tangent1End: CGPoint(x: maxX, y: minY),
+            tangent2End: CGPoint(x: maxX, y: minY + arm),
+            radius: radius)
+        path.addLine(to: CGPoint(x: maxX, y: minY + arm))
+        // 右下
+        path.move(to: CGPoint(x: maxX, y: maxY - arm))
+        path.addArc(
+            tangent1End: CGPoint(x: maxX, y: maxY),
+            tangent2End: CGPoint(x: maxX - arm, y: maxY),
+            radius: radius)
+        path.addLine(to: CGPoint(x: maxX - arm, y: maxY))
+        // 左下
+        path.move(to: CGPoint(x: minX + arm, y: maxY))
+        path.addArc(
+            tangent1End: CGPoint(x: minX, y: maxY),
+            tangent2End: CGPoint(x: minX, y: maxY - arm),
+            radius: radius)
+        path.addLine(to: CGPoint(x: minX, y: maxY - arm))
+        return path
     }
 }
