@@ -32,6 +32,8 @@ final class ScreenshotSession {
     private var onClose: (() -> Void)?
     /// 贴图：交出渲染好的图、倍率和选区在屏幕上的位置。
     private let onPin: (CGImage, CGFloat, CGRect) -> Void
+    /// 文字识别成功后交出纯文本和选区在屏幕上的位置。
+    private let onOCR: (String, CGRect?) -> Void
     /// 进入滚动截图：交出所在屏幕和选区，之后截图会话结束。
     private let onScrollCapture: (ScrollCaptureRequest) -> Void
     private var resignObserver: NSObjectProtocol?
@@ -42,6 +44,8 @@ final class ScreenshotSession {
     private var windowBase: AnnotationBase?
     private(set) var windowCapturePending = false
     private var baseCache: (rect: CGRect, screen: Int, base: AnnotationBase)?
+    private var ocrTask: Task<Void, Never>?
+    private var ocrPending = false
 
     // 悬停
     private(set) var hoverScreen: Int?
@@ -57,9 +61,11 @@ final class ScreenshotSession {
 
     init(context: CaptureContext, windows: [ScreenshotWindowInfo], store: SettingsStore,
          onPin: @escaping (CGImage, CGFloat, CGRect) -> Void,
+         onOCR: @escaping (String, CGRect?) -> Void,
          onScrollCapture: @escaping (ScrollCaptureRequest) -> Void, onClose: @escaping () -> Void) {
         self.context = context
         self.onPin = onPin
+        self.onOCR = onOCR
         self.onScrollCapture = onScrollCapture
         self.windows = windows
         self.store = store
@@ -102,6 +108,9 @@ final class ScreenshotSession {
     func close() {
         guard let handler = onClose else { return }
         onClose = nil
+        ocrTask?.cancel()
+        ocrTask = nil
+        ocrPending = false
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
         for entry in screens {
@@ -189,7 +198,7 @@ final class ScreenshotSession {
     }
 
     func mouseDown(screen: Int, point p: CGPoint, clickCount: Int) {
-        guard !windowCapturePending else { return }
+        guard !windowCapturePending, !ocrPending else { return }
         commitPendingText()
         if let sel = selection, selectionScreen == screen {
             if sel.contains(p) {
@@ -442,7 +451,8 @@ final class ScreenshotSession {
             save: { [weak self] in self?.finish(.save) },
             copy: { [weak self] in self?.finish(.copy) },
             pin: { [weak self] in self?.pin() },
-            scrollCapture: { [weak self] in self?.scrollCapture() })
+            scrollCapture: { [weak self] in self?.scrollCapture() },
+            recognizeText: { [weak self] in self?.recognizeText() })
     }
 
     func selectTool(_ tool: AnnotationTool?) {
@@ -518,6 +528,8 @@ final class ScreenshotSession {
     func refresh() {
         let canScroll = canScrollCapture
         if editor.canScrollCapture != canScroll { editor.canScrollCapture = canScroll }
+        let canOCR = isEditing && !windowCapturePending && !ocrPending
+        if editor.canRecognizeText != canOCR { editor.canRecognizeText = canOCR }
         for entry in screens { entry.view.sessionDidChange() }
     }
 
@@ -602,6 +614,33 @@ final class ScreenshotSession {
     var canScrollCapture: Bool {
         guard isEditing, !isLocked, let selection, selectionScreen != nil else { return false }
         return selection.width >= ScrollCaptureRequest.minSize && selection.height >= ScrollCaptureRequest.minSize
+    }
+
+    /// 识别选区底图（不含标注）里的文字。识别期间保留遮罩并禁用按钮，Esc 取消并丢弃结果。
+    func recognizeText() {
+        commitPendingText()
+        guard isEditing, !windowCapturePending, !ocrPending,
+              let base = currentBase(), let frame = selectionRectOnScreen()
+        else { return }
+        ocrPending = true
+        refresh()
+        let image = base.image
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        ocrTask = Task { [weak self] in
+            let text = await TextRecognizer.recognize(cgImage: image)
+            guard !Task.isCancelled, let self, self.onClose != nil else { return }
+            self.ocrPending = false
+            self.ocrTask = nil
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                self.close()
+                ScreenshotToast.show("No text found", at: center)
+            } else {
+                let handler = self.onOCR
+                self.close()
+                handler(trimmed, frame)
+            }
+        }
     }
 
     /// 进入滚动截图：关闭遮罩，由模块接手录制。
