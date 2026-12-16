@@ -1,6 +1,15 @@
 import Observation
 import SwiftUI
 
+extension MosaicMode {
+    var title: LocalizedStringKey {
+        switch self {
+        case .pixelate: "Mosaic"
+        case .blur: "Gaussian Blur"
+        }
+    }
+}
+
 /// 标注工具。
 enum AnnotationTool: String, CaseIterable, Identifiable {
     case rectangle, arrow, text, mosaic, number, pen
@@ -30,12 +39,26 @@ enum AnnotationTool: String, CaseIterable, Identifiable {
     }
 }
 
+/// 工具栏与贴图按钮共用的快速悬停提示。
+struct ScreenshotToolbarTooltip {
+    enum Source { case toolbar, pin }
+
+    static let coordinateSpace = "screenshotTooltipHost"
+
+    let id: String
+    let text: LocalizedStringKey
+    let anchorInHost: CGRect
+    let source: Source
+}
+
 /// 工具栏观察的编辑状态。真正的数据在 `ScreenshotSession`，这里只是同步给界面看的一份。
 @MainActor
 @Observable
 final class ScreenshotEditorState {
     var tool: AnnotationTool?
     var style = AnnotationStyle()
+    var isMosaicMenuOpen = false
+    var tooltip: ScreenshotToolbarTooltip?
     var canUndo = false
     var canRedo = false
     /// 滚动截图可用：区域截图、没有标注、选区够大（见 `docs/screenshot.md` 第 13 节）。
@@ -49,6 +72,10 @@ struct ScreenshotToolbarActions {
     var selectTool: (AnnotationTool?) -> Void
     var setColor: (AnnotationColor) -> Void
     var setLevel: (Int) -> Void
+    var setMosaicMode: (MosaicMode) -> Void
+    var toggleMosaicMenu: () -> Void
+    var showTooltip: (ScreenshotToolbarTooltip) -> Void
+    var hideTooltip: (String) -> Void
     var undo: () -> Void
     var redo: () -> Void
     var cancel: () -> Void
@@ -65,6 +92,7 @@ struct ScreenshotToolbarView: View {
     private static let spacing: CGFloat = 4
     private static let padding: CGFloat = 8
     private static let iconWidth: CGFloat = 26
+    private static let mosaicExtraWidth: CGFloat = 10
     private static let dotWidth: CGFloat = 19  // 13 + 2 × 3
     private static let levelWidth: CGFloat = 22
     private static let separatorWidth: CGFloat = 5  // 1 + 2 × 2
@@ -76,13 +104,20 @@ struct ScreenshotToolbarView: View {
         let levelCount = 3
         let items: Int = iconCount + colorCount + levelCount + separatorCount
         var width: CGFloat = 0
-        width += CGFloat(iconCount) * iconWidth
+        width += CGFloat(iconCount) * iconWidth + mosaicExtraWidth
         width += CGFloat(colorCount) * dotWidth
         width += CGFloat(levelCount) * levelWidth
         width += CGFloat(separatorCount) * separatorWidth
         width += CGFloat(items - 1) * spacing
         width += 2 * padding
         return CGSize(width: width.rounded(.up), height: 36)
+    }()
+
+    /// 马赛克组合按钮在工具栏内的位置，用来给下拉菜单对齐。
+    static let mosaicAnchorRect: CGRect = {
+        let index = AnnotationTool.allCases.firstIndex(of: .mosaic) ?? 3
+        let x = padding + CGFloat(index) * (iconWidth + spacing)
+        return CGRect(x: x, y: 0, width: iconWidth + mosaicExtraWidth, height: size.height)
     }()
 
     @Environment(\.locale) private var locale
@@ -100,8 +135,12 @@ struct ScreenshotToolbarView: View {
     var body: some View {
         HStack(spacing: Self.spacing) {
             ForEach(AnnotationTool.allCases) { tool in
-                iconButton(tool.symbol, help: tool.help, active: state.tool == tool) {
-                    actions.selectTool(state.tool == tool ? nil : tool)
+                if tool == .mosaic {
+                    mosaicToolButton
+                } else {
+                    iconButton(tool.symbol, id: "tool.\(tool.rawValue)", help: tool.help, active: state.tool == tool) {
+                        actions.selectTool(state.tool == tool ? nil : tool)
+                    }
                 }
             }
             separator
@@ -113,19 +152,26 @@ struct ScreenshotToolbarView: View {
                 levelButton(level)
             }
             separator
-            iconButton("arrow.uturn.backward", help: "Undo (⌘Z)", enabled: state.canUndo, action: actions.undo)
-            iconButton("arrow.uturn.forward", help: "Redo (⇧⌘Z)", enabled: state.canRedo, action: actions.redo)
+            iconButton(
+                "arrow.uturn.backward", id: "action.undo", help: "Undo (⌘Z)",
+                enabled: state.canUndo, action: actions.undo)
+            iconButton(
+                "arrow.uturn.forward", id: "action.redo", help: "Redo (⇧⌘Z)",
+                enabled: state.canRedo, action: actions.redo)
             separator
             iconButton(
-                "rectangle.expand.vertical", help: "Scrolling Capture (⌘L)", enabled: state.canScrollCapture,
-                action: actions.scrollCapture)
-            customIconButton(help: "Recognize Text", enabled: state.canRecognizeText, action: actions.recognizeText) {
+                "rectangle.expand.vertical", id: "action.scroll", help: "Scrolling Capture (⌘L)",
+                enabled: state.canScrollCapture, action: actions.scrollCapture)
+            customIconButton(
+                id: "action.ocr", help: "Recognize Text",
+                enabled: state.canRecognizeText, action: actions.recognizeText
+            ) {
                 OCRToolbarIcon(isChinese: isChineseLocale)
             }
             separator
-            iconButton("xmark", help: "Cancel (Esc)", action: actions.cancel)
-            iconButton("square.and.arrow.down", help: "Save (⌘S)", action: actions.save)
-            iconButton("doc.on.doc", help: "Copy and finish (↩)", tint: accent, action: actions.copy)
+            iconButton("xmark", id: "action.cancel", help: "Cancel (Esc)", action: actions.cancel)
+            iconButton("square.and.arrow.down", id: "action.save", help: "Save (⌘S)", action: actions.save)
+            iconButton("doc.on.doc", id: "action.copy", help: "Copy and finish (↩)", tint: accent, action: actions.copy)
         }
         .padding(.horizontal, Self.padding)
         .frame(width: Self.size.width, height: Self.size.height)
@@ -135,17 +181,68 @@ struct ScreenshotToolbarView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(accent.opacity(0.5), lineWidth: 1)
         }
+        .coordinateSpace(name: ScreenshotToolbarTooltip.coordinateSpace)
     }
 
     private var separator: some View {
         Rectangle().fill(PanelPalette.divider).frame(width: 1, height: 16).padding(.horizontal, 2)
     }
 
+    private var mosaicToolButton: some View {
+        let active = state.tool == .mosaic
+        let highlighted = active || state.isMosaicMenuOpen
+        return HStack(spacing: 0) {
+            ScreenshotTooltipButton(
+                id: "tool.mosaic",
+                help: state.style.mosaicMode.title,
+                source: .toolbar,
+                suppressed: state.isMosaicMenuOpen,
+                onShow: actions.showTooltip,
+                onHide: actions.hideTooltip
+            ) {
+                actions.selectTool(active ? nil : .mosaic)
+            } label: {
+                Image(systemName: state.style.mosaicMode.symbol)
+                    .environment(\.locale, Locale(identifier: "en"))
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(highlighted ? accent : PanelPalette.textPrimary)
+                    .frame(width: 24, height: 26)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+
+            ScreenshotTooltipButton(
+                id: "tool.mosaic.menu",
+                help: "Mosaic Style",
+                source: .toolbar,
+                suppressed: state.isMosaicMenuOpen,
+                onShow: actions.showTooltip,
+                onHide: actions.hideTooltip
+            ) {
+                actions.toggleMosaicMenu()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7.5, weight: .semibold))
+                    .foregroundStyle(highlighted ? accent : PanelPalette.textSecondary)
+                    .frame(width: 12, height: 26)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+        }
+        .frame(width: Self.iconWidth + Self.mosaicExtraWidth, height: 26)
+        .background {
+            if highlighted {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(accent.opacity(0.16))
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
     private func iconButton(
-        _ symbol: String, help: LocalizedStringKey, active: Bool = false, enabled: Bool = true,
+        _ symbol: String, id: String, help: LocalizedStringKey, active: Bool = false, enabled: Bool = true,
         tint: Color? = nil, action: @escaping () -> Void
     ) -> some View {
-        customIconButton(help: help, active: active, enabled: enabled, tint: tint, action: action) {
+        customIconButton(id: id, help: help, active: active, enabled: enabled, tint: tint, action: action) {
             Image(systemName: symbol)
                 // 有些符号（如 textformat）在中文环境下会换成“格式”字样，图标一律用拉丁字形。
                 .environment(\.locale, Locale(identifier: "en"))
@@ -154,10 +251,19 @@ struct ScreenshotToolbarView: View {
     }
 
     private func customIconButton<Icon: View>(
-        help: LocalizedStringKey, active: Bool = false, enabled: Bool = true,
-        tint: Color? = nil, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon
+        id: String, help: LocalizedStringKey, active: Bool = false, enabled: Bool = true,
+        tint: Color? = nil, action: @escaping () -> Void, @ViewBuilder icon: @escaping () -> Icon
     ) -> some View {
-        Button(action: action) {
+        ScreenshotTooltipButton(
+            id: id,
+            help: help,
+            source: .toolbar,
+            enabled: enabled,
+            suppressed: state.isMosaicMenuOpen,
+            onShow: actions.showTooltip,
+            onHide: actions.hideTooltip,
+            action: action
+        ) {
             icon()
                 .foregroundStyle(active ? accent : (tint ?? PanelPalette.textPrimary))
                 .frame(width: Self.iconWidth, height: 26)
@@ -171,14 +277,18 @@ struct ScreenshotToolbarView: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .help(help)
     }
 
     private func colorDot(_ color: AnnotationColor) -> some View {
         let selected = state.style.color == color
-        return Button {
+        return ScreenshotTooltipButton(
+            id: "color.\(color.rawValue)",
+            help: Self.colorHelp(color),
+            source: .toolbar,
+            suppressed: state.isMosaicMenuOpen,
+            onShow: actions.showTooltip,
+            onHide: actions.hideTooltip
+        ) {
             actions.setColor(color)
         } label: {
             Circle()
@@ -192,13 +302,18 @@ struct ScreenshotToolbarView: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help(Self.colorHelp(color))
     }
 
     private func levelButton(_ level: Int) -> some View {
         let selected = state.style.clampedLevel == level
-        return Button {
+        return ScreenshotTooltipButton(
+            id: "level.\(level)",
+            help: level == 0 ? "Thin" : level == 1 ? "Medium" : "Thick",
+            source: .toolbar,
+            suppressed: state.isMosaicMenuOpen,
+            onShow: actions.showTooltip,
+            onHide: actions.hideTooltip
+        ) {
             actions.setLevel(level)
         } label: {
             Circle()
@@ -208,8 +323,6 @@ struct ScreenshotToolbarView: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help(level == 0 ? "Thin" : level == 1 ? "Medium" : "Thick")
     }
 
     private static func colorHelp(_ color: AnnotationColor) -> LocalizedStringKey {
@@ -219,6 +332,127 @@ struct ScreenshotToolbarView: View {
         case .white: "White"
         case .black: "Black"
         }
+    }
+}
+
+/// 带快速悬停提示的按钮：延迟和视觉与主面板底部的 `PanelTooltipBubble` 一致。
+struct ScreenshotTooltipButton<Label: View>: View {
+    let id: String
+    let help: LocalizedStringKey
+    let source: ScreenshotToolbarTooltip.Source
+    var enabled: Bool = true
+    var suppressed: Bool = false
+    let onShow: (ScreenshotToolbarTooltip) -> Void
+    let onHide: (String) -> Void
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var isHovered = false
+    @State private var clickSuppressed = false
+    @State private var frameInHost: CGRect = .zero
+
+    private var hoverKey: String { "\(isHovered)-\(suppressed)-\(clickSuppressed)" }
+
+    var body: some View {
+        Button {
+            clickSuppressed = true
+            onHide(id)
+            action()
+        } label: {
+            label()
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(Text(help))
+        .background {
+            GeometryReader { geo in
+                let frame = geo.frame(in: .named(ScreenshotToolbarTooltip.coordinateSpace))
+                Color.clear
+                    .onAppear { frameInHost = frame }
+                    .onChange(of: frame) { _, newValue in frameInHost = newValue }
+            }
+        }
+        .onHover { hovering in
+            isHovered = hovering
+            if !hovering {
+                clickSuppressed = false
+                onHide(id)
+            }
+        }
+        .task(id: hoverKey) {
+            guard isHovered, !suppressed, !clickSuppressed else {
+                onHide(id)
+                return
+            }
+            try? await Task.sleep(for: PanelTooltipBubble.delay)
+            if !Task.isCancelled, isHovered, !suppressed, !clickSuppressed {
+                onShow(ScreenshotToolbarTooltip(id: id, text: help, anchorInHost: frameInHost, source: source))
+            }
+        }
+        .onDisappear { onHide(id) }
+    }
+}
+
+/// 马赛克模式下拉菜单：风格与工具栏一致。
+struct MosaicModeMenuView: View {
+    static let size = CGSize(width: 148, height: 64)
+
+    var state: ScreenshotEditorState
+    var onSelect: (MosaicMode) -> Void
+
+    @State private var hovered: MosaicMode?
+    private var accent: Color { PanelPalette.networkAccent }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(MosaicMode.allCases) { mode in
+                let selected = state.style.mosaicMode == mode
+                let isHovered = hovered == mode
+                Button {
+                    onSelect(mode)
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: mode.symbol)
+                            .environment(\.locale, Locale(identifier: "en"))
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(selected ? accent : PanelPalette.textPrimary)
+                            .frame(width: 16)
+                        Text(mode.title)
+                            .font(.system(size: 12, weight: selected ? .medium : .regular))
+                            .foregroundStyle(PanelPalette.textPrimary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(accent)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 26)
+                    .frame(maxWidth: .infinity)
+                    .background {
+                        if isHovered {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(PanelPalette.pillHover)
+                        } else if selected {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(accent.opacity(0.12))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? mode : (hovered == mode ? nil : hovered) }
+            }
+        }
+        .padding(5)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(PanelPalette.overlayBackground)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(accent.opacity(0.5), lineWidth: 1)
+        }
+        .shadow(color: PanelPalette.cardShadow, radius: 6, x: 0, y: 2)
     }
 }
 

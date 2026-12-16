@@ -149,6 +149,30 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(o.y, 0)
     }
 
+    func testPopoverAndTooltipPlacement() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        // 下拉菜单默认在按钮下方左对齐；下方放不下翻到上方。
+        let menuSize = CGSize(width: 148, height: 64)
+        let normalMenu = ScreenshotGeometry.popoverOrigin(
+            anchor: CGRect(x: 200, y: 100, width: 36, height: 36), size: menuSize, in: bounds)
+        XCTAssertEqual(normalMenu, CGPoint(x: 200, y: 140))
+        let flippedMenu = ScreenshotGeometry.popoverOrigin(
+            anchor: CGRect(x: 200, y: 550, width: 36, height: 36), size: menuSize, in: bounds)
+        XCTAssertEqual(flippedMenu, CGPoint(x: 200, y: 550 - 4 - 64))
+
+        // Tooltip 默认在按钮正上方水平居中；上方放不下翻到正下方；靠左/靠右时夹在边界内。
+        let tipSize = CGSize(width: 100, height: 24)
+        let normalTip = ScreenshotGeometry.tooltipOrigin(
+            anchor: CGRect(x: 200, y: 100, width: 26, height: 36), size: tipSize, in: bounds)
+        XCTAssertEqual(normalTip, CGPoint(x: 163, y: 70))
+        let flippedTip = ScreenshotGeometry.tooltipOrigin(
+            anchor: CGRect(x: 200, y: 10, width: 26, height: 36), size: tipSize, in: bounds)
+        XCTAssertEqual(flippedTip, CGPoint(x: 163, y: 52))
+        let clampedLeftTip = ScreenshotGeometry.tooltipOrigin(
+            anchor: CGRect(x: 2, y: 100, width: 26, height: 36), size: tipSize, in: bounds)
+        XCTAssertEqual(clampedLeftTip.x, 4)
+    }
+
     // MARK: - 窗口命中
 
     func testWindowHitPicksFrontmostAndFilters() {
@@ -313,6 +337,35 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(pixel(before, x: 50, y: 50).r, pixel(after, x: 50, y: 50).r)
     }
 
+    func testGaussianBlurChangesPixelsInsideOnlyAndKeepsUniformEdges() throws {
+        // 1. 黑白交替条纹：高斯模糊只改变标注矩形内部，外部不受影响。
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let ctx = try XCTUnwrap(AnnotationBase.makeContext(width: 64, height: 64, space: space))
+        for i in 0..<64 where i % 2 == 0 {
+            ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            ctx.fill(CGRect(x: i, y: 0, width: 1, height: 64))
+            ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+            ctx.fill(CGRect(x: i + 1, y: 0, width: 1, height: 64))
+        }
+        let base = AnnotationBase(image: try XCTUnwrap(ctx.makeImage()), scale: 1)
+        let before = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: []))
+        let style = AnnotationStyle(color: .red, level: 1, mosaicMode: .blur)
+        let blur = MosaicAnnotation(style: style, rect: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let after = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: [blur]))
+        let inside = pixel(after, x: 16, y: 16)
+        // 黑白条纹模糊后接近中灰，不再是纯黑(0)或纯白(255)。
+        XCTAssertGreaterThan(inside.r, 80)
+        XCTAssertLessThan(inside.r, 180)
+        XCTAssertEqual(pixel(before, x: 50, y: 50).r, pixel(after, x: 50, y: 50).r)
+
+        // 2. 纯白图边缘做高斯模糊不应发黑（clampedToExtent）。
+        let whiteBase = AnnotationBase(image: solidImage(width: 40, height: 40, gray: 255), scale: 1)
+        let edgeBlur = MosaicAnnotation(style: style, rect: CGRect(x: 0, y: 0, width: 40, height: 40))
+        let blurredWhite = try XCTUnwrap(ScreenshotRenderer.render(base: whiteBase, annotations: [edgeBlur]))
+        XCTAssertGreaterThan(pixel(blurredWhite, x: 0, y: 0).r, 250)
+        XCTAssertGreaterThan(pixel(blurredWhite, x: 39, y: 39).r, 250)
+    }
+
     func testPNGDataIsValidAndCarriesDPI() throws {
         let img = solidImage(width: 20, height: 10, gray: 128)
         let data = try XCTUnwrap(ScreenshotRenderer.pngData(img, scale: 2))
@@ -375,5 +428,16 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(
             store.screenshotSaveDirectory().standardizedFileURL.path,
             URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.path)
+    }
+
+    func testMosaicModePersistsAndFallsBackToPixelate() throws {
+        let (defaults, name) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertEqual(store.screenshotMosaicMode, .pixelate)
+        store.screenshotMosaicMode = .blur
+        XCTAssertEqual(store.screenshotMosaicMode, .blur)
+        defaults.set("invalid", forKey: SettingsStore.screenshotMosaicModeKey)
+        XCTAssertEqual(store.screenshotMosaicMode, .pixelate)
     }
 }

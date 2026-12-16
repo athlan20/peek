@@ -283,8 +283,6 @@ private struct PanelToolbarIconButton: View {
     /// 点击后到鼠标移开之前不再显示悬停提示。
     @State private var tipSuppressed = false
 
-    private static let tipDelay: Duration = .milliseconds(350)
-
     private var bubbleText: Text? {
         if let hint { return hint }
         return showTip && !tipSuppressed ? (tooltip ?? label) : nil
@@ -322,7 +320,7 @@ private struct PanelToolbarIconButton: View {
         }
         .task(id: isHovered) {
             guard isHovered else { showTip = false; return }
-            try? await Task.sleep(for: Self.tipDelay)
+            try? await Task.sleep(for: PanelTooltipBubble.delay)
             if !Task.isCancelled { showTip = true }
         }
         .overlay(alignment: Alignment(horizontal: tooltipAlignment, vertical: .top)) {
@@ -334,12 +332,15 @@ private struct PanelToolbarIconButton: View {
                     .accessibilityHidden(true)
             }
         }
-        .animation(.easeOut(duration: 0.12), value: bubbleText == nil)
+        .animation(PanelTooltipBubble.fadeAnimation, value: bubbleText == nil)
     }
 }
 
 /// 图标上方的小气泡：用面板配色，随皮肤变化；不参与布局，不拦截鼠标。
-private struct PanelTooltipBubble: View {
+struct PanelTooltipBubble: View {
+    static let delay: Duration = .milliseconds(350)
+    static let fadeAnimation: Animation = .easeOut(duration: 0.12)
+
     let text: Text
 
     var body: some View {

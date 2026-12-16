@@ -21,6 +21,11 @@ final class OverlayPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// 不参与鼠标命中的 SwiftUI 宿主视图，用于承载悬停提示气泡。
+private final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 /// 遮罩视图：背景是冻结快照（图层内容），上面叠一层透明视图画压暗、选框、标注，再叠工具栏和文字输入框。
 final class OverlayView: NSView, NSTextFieldDelegate {
     private weak var session: ScreenshotSession?
@@ -29,6 +34,9 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     private let canvas: OverlayCanvas
     private let toolbarHost: NSHostingView<AnyView>
     private let pinHost: NSHostingView<AnyView>
+    private let mosaicMenuHost: NSHostingView<AnyView>
+    private let tooltipHost: PassthroughHostingView<AnyView>
+    private var lastTooltipID: String?
     private var textField: NSTextField?
     private var textStyle = AnnotationStyle()
 
@@ -41,14 +49,20 @@ final class OverlayView: NSView, NSTextFieldDelegate {
         self.index = index
         self.snapshot = snapshot
         self.canvas = OverlayCanvas(session: session, index: index)
+        let locale = LanguageManager.shared.locale
         self.toolbarHost = NSHostingView(
             rootView: AnyView(
                 ScreenshotToolbarView(state: session.editor, actions: toolbarActions)
-                    .environment(\.locale, LanguageManager.shared.locale)))
+                    .environment(\.locale, locale)))
         self.pinHost = NSHostingView(
             rootView: AnyView(
-                PinButtonView(action: toolbarActions.pin)
-                    .environment(\.locale, LanguageManager.shared.locale)))
+                PinButtonView(state: session.editor, actions: toolbarActions)
+                    .environment(\.locale, locale)))
+        self.mosaicMenuHost = NSHostingView(
+            rootView: AnyView(
+                MosaicModeMenuView(state: session.editor, onSelect: toolbarActions.setMosaicMode)
+                    .environment(\.locale, locale)))
+        self.tooltipHost = PassthroughHostingView(rootView: AnyView(EmptyView()))
         super.init(frame: .zero)
         wantsLayer = true
         layer?.contents = snapshot.image
@@ -62,6 +76,12 @@ final class OverlayView: NSView, NSTextFieldDelegate {
         pinHost.isHidden = true
         pinHost.frame = CGRect(origin: .zero, size: PinButtonView.size)
         addSubview(pinHost)
+        mosaicMenuHost.isHidden = true
+        mosaicMenuHost.frame = CGRect(origin: .zero, size: MosaicModeMenuView.size)
+        addSubview(mosaicMenuHost)
+        tooltipHost.isHidden = true
+        tooltipHost.alphaValue = 0
+        addSubview(tooltipHost)
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect],
@@ -89,8 +109,53 @@ final class OverlayView: NSView, NSTextFieldDelegate {
             pinHost.frame = CGRect(
                 origin: ScreenshotGeometry.pinButtonOrigin(selection: selection, in: bounds), size: PinButtonView.size)
         }
+        let showMosaicMenu = show && session.editor.isMosaicMenuOpen
+        mosaicMenuHost.isHidden = !showMosaicMenu
+        if showMosaicMenu {
+            let anchor = ScreenshotToolbarView.mosaicAnchorRect.offsetBy(
+                dx: toolbarHost.frame.minX, dy: toolbarHost.frame.minY)
+            let menuOrigin = ScreenshotGeometry.popoverOrigin(
+                anchor: anchor, size: MosaicModeMenuView.size, in: bounds)
+            mosaicMenuHost.frame = CGRect(origin: menuOrigin, size: MosaicModeMenuView.size)
+        }
+        updateTooltip(show: show && !showMosaicMenu, tip: session.editor.tooltip)
         window?.invalidateCursorRects(for: self)
         updateCursor(at: window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) })
+    }
+
+    private func updateTooltip(show: Bool, tip: ScreenshotToolbarTooltip?) {
+        guard show, let tip else {
+            lastTooltipID = nil
+            tooltipHost.isHidden = true
+            tooltipHost.alphaValue = 0
+            return
+        }
+        let tipKey = "\(tip.id)|\(tip.text)"
+        let needsFade = tooltipHost.isHidden
+        if lastTooltipID != tipKey {
+            lastTooltipID = tipKey
+            tooltipHost.rootView = AnyView(
+                PanelTooltipBubble(text: Text(tip.text))
+                    .environment(\.locale, LanguageManager.shared.locale))
+        }
+        tooltipHost.isHidden = false
+        tooltipHost.layoutSubtreeIfNeeded()
+        let size = tooltipHost.fittingSize
+        if size.width > 0, size.height > 0 {
+            let hostOrigin = tip.source == .toolbar ? toolbarHost.frame.origin : pinHost.frame.origin
+            let anchor = tip.anchorInHost.offsetBy(dx: hostOrigin.x, dy: hostOrigin.y)
+            let origin = ScreenshotGeometry.tooltipOrigin(anchor: anchor, size: size, in: bounds)
+            tooltipHost.frame = CGRect(origin: origin, size: size)
+        }
+        if needsFade {
+            tooltipHost.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.12
+                tooltipHost.animator().alphaValue = 1
+            }
+        } else {
+            tooltipHost.alphaValue = 1
+        }
     }
 
     // MARK: - 鼠标和键盘
@@ -112,6 +177,7 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     private func isOnToolbar(_ point: CGPoint) -> Bool {
         (!toolbarHost.isHidden && toolbarHost.frame.contains(point))
             || (!pinHost.isHidden && pinHost.frame.contains(point))
+            || (!mosaicMenuHost.isHidden && mosaicMenuHost.frame.contains(point))
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -119,6 +185,12 @@ final class OverlayView: NSView, NSTextFieldDelegate {
         let p = convert(event.locationInWindow, from: nil)
         clickOnToolbar = isOnToolbar(p)
         guard !clickOnToolbar else { return }
+        // 下拉菜单展开时，点菜单外任意位置先收起菜单，不误触选区重置或绘制。
+        if session?.editor.isMosaicMenuOpen == true {
+            clickOnToolbar = true
+            session?.closeMosaicMenu()
+            return
+        }
         session?.mouseDown(screen: index, point: p, clickCount: event.clickCount)
     }
 

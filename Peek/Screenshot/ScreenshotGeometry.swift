@@ -136,6 +136,32 @@ enum ScreenshotGeometry {
         return CGPoint(x: x, y: y)
     }
 
+    /// 工具栏下拉菜单位置：默认在按钮正下方左对齐；下方放不下翻到正上方；始终限制在 `bounds` 内。
+    static func popoverOrigin(anchor: CGRect, size: CGSize, in bounds: CGRect, gap: CGFloat = 4) -> CGPoint {
+        var y = anchor.maxY + gap
+        if y + size.height > bounds.maxY - 4 {
+            y = anchor.minY - gap - size.height
+        }
+        let maxX = max(bounds.minX + 4, bounds.maxX - size.width - 4)
+        let maxY = max(bounds.minY + 4, bounds.maxY - size.height - 4)
+        let x = min(max(anchor.minX, bounds.minX + 4), maxX)
+        y = min(max(y, bounds.minY + 4), maxY)
+        return CGPoint(x: x, y: y)
+    }
+
+    /// 悬停气泡位置：默认在按钮正上方水平居中；上方放不下翻到正下方；始终限制在 `bounds` 内。
+    static func tooltipOrigin(anchor: CGRect, size: CGSize, in bounds: CGRect, gap: CGFloat = 6) -> CGPoint {
+        var y = anchor.minY - gap - size.height
+        if y < bounds.minY + 4 {
+            y = anchor.maxY + gap
+        }
+        let maxX = max(bounds.minX + 4, bounds.maxX - size.width - 4)
+        let maxY = max(bounds.minY + 4, bounds.maxY - size.height - 4)
+        let x = min(max(anchor.midX - size.width / 2, bounds.minX + 4), maxX)
+        y = min(max(y, bounds.minY + 4), maxY)
+        return CGPoint(x: x, y: y)
+    }
+
     // MARK: - 文件名
 
     /// 存储对话框里的默认文件名：`peekshot_20261202_153012.jpg`。

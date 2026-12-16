@@ -56,6 +56,8 @@ final class LocalizationTests: XCTestCase {
             ("settings.menubar.network", "Net", "网络"),
             ("Buy the author a coffee ☕", "Buy the author a coffee ☕", "请作者喝杯咖啡 ☕"),
             ("Download Manually", "Download Manually", "手动下载"),
+            ("Gaussian Blur", "Gaussian Blur", "高斯模糊"),
+            ("Mosaic Style", "Mosaic Style", "马赛克样式"),
         ]
 
         for (key, expectedEn, expectedZh) in samples {

@@ -13,6 +13,7 @@ import Foundation
 /// - `modules.<id>.enabled`：功能模块开关，缺省关闭（旧数据没有这个键，所以全部关闭）。
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
 /// - `screenshot.saveDirectory`：截图保存目录（绝对路径），缺省桌面。
+/// - `screenshot.mosaicMode`：截图马赛克模式（`pixelate` / `blur`），缺省 `pixelate`。
 /// - `switcher.trigger`：应用切换呼出键（`optionTab` / `commandTab`），缺省 ⌘-Tab（接管系统切换器）。
 /// - `findCursor.style`：找鼠标光圈效果（`aurora` / `spotlight` / `radar` / `crosshair` / `focus`），缺省 `aurora`。
 /// - `findCursor.duration`：找鼠标动画总时长（秒，0.8 / 1 / 1.5 / 2 / 3 / 5），缺省 1.5。
@@ -30,6 +31,7 @@ struct SettingsStore {
     static let screenshotHotKeyCodeKey = "screenshot.hotkey.keyCode"
     static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
     static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
+    static let screenshotMosaicModeKey = "screenshot.mosaicMode"
     static let switcherTriggerKey = "switcher.trigger"
     static let findCursorStyleKey = "findCursor.style"
     static let findCursorDoubleTapKey = "findCursor.doubleTap"
@@ -265,6 +267,12 @@ struct SettingsStore {
                 defaults.removeObject(forKey: Self.screenshotSaveDirectoryKey)
             }
         }
+    }
+
+    /// 截图马赛克模式（像素块 / 高斯模糊）；没有或无效时回退像素块。
+    var screenshotMosaicMode: MosaicMode {
+        get { defaults.string(forKey: Self.screenshotMosaicModeKey).flatMap(MosaicMode.init) ?? .pixelate }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.screenshotMosaicModeKey) }
     }
 
     /// 存储对话框默认打开的文件夹：上次保存的（还存在才用），否则桌面。

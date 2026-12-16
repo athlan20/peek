@@ -70,6 +70,7 @@ final class ScreenshotSession {
         self.windows = windows
         self.store = store
         self.onClose = onClose
+        self.editor.style.mosaicMode = store.screenshotMosaicMode
     }
 
     // MARK: - 生命周期
@@ -111,6 +112,8 @@ final class ScreenshotSession {
         ocrTask?.cancel()
         ocrTask = nil
         ocrPending = false
+        editor.isMosaicMenuOpen = false
+        editor.tooltip = nil
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
         for entry in screens {
@@ -367,6 +370,8 @@ final class ScreenshotSession {
         previewReplaces = nil
         selectedID = nil
         interaction = .none
+        editor.isMosaicMenuOpen = false
+        editor.tooltip = nil
         syncEditor()
         for entry in screens { entry.view.endTextEditing(commit: false) }
         if let screen = hoverScreen, let view = screens[safe: screen]?.view {
@@ -445,6 +450,10 @@ final class ScreenshotSession {
             selectTool: { [weak self] in self?.selectTool($0) },
             setColor: { [weak self] in self?.setColor($0) },
             setLevel: { [weak self] in self?.setLevel($0) },
+            setMosaicMode: { [weak self] in self?.setMosaicMode($0) },
+            toggleMosaicMenu: { [weak self] in self?.toggleMosaicMenu() },
+            showTooltip: { [weak self] in self?.showTooltip($0) },
+            hideTooltip: { [weak self] in self?.hideTooltip($0) },
             undo: { [weak self] in self?.undo() },
             redo: { [weak self] in self?.redo() },
             cancel: { [weak self] in self?.close() },
@@ -457,21 +466,67 @@ final class ScreenshotSession {
 
     func selectTool(_ tool: AnnotationTool?) {
         commitPendingText()
+        editor.isMosaicMenuOpen = false
+        editor.tooltip = nil
         editor.tool = tool
         selectedID = nil
         refresh()
     }
 
     func setColor(_ color: AnnotationColor) {
+        editor.isMosaicMenuOpen = false
+        editor.tooltip = nil
         editor.style.color = color
         selectPenIfIdle()
         applyStyleToSelected()
     }
 
     func setLevel(_ level: Int) {
+        editor.isMosaicMenuOpen = false
+        editor.tooltip = nil
         editor.style.level = level
         selectPenIfIdle()
         applyStyleToSelected()
+    }
+
+    func setMosaicMode(_ mode: MosaicMode) {
+        commitPendingText()
+        store.screenshotMosaicMode = mode
+        editor.style.mosaicMode = mode
+        editor.isMosaicMenuOpen = false
+        editor.tooltip = nil
+        if let id = selectedID, document.items.first(where: { $0.id == id }) is MosaicAnnotation {
+            applyStyleToSelected()
+        } else {
+            editor.tool = .mosaic
+            selectedID = nil
+            refresh()
+        }
+    }
+
+    func toggleMosaicMenu() {
+        commitPendingText()
+        editor.isMosaicMenuOpen.toggle()
+        if editor.isMosaicMenuOpen { editor.tooltip = nil }
+        refresh()
+    }
+
+    func closeMosaicMenu() {
+        guard editor.isMosaicMenuOpen else { return }
+        editor.isMosaicMenuOpen = false
+        refresh()
+    }
+
+    func showTooltip(_ tip: ScreenshotToolbarTooltip) {
+        guard !editor.isMosaicMenuOpen else { return }
+        editor.tooltip = tip
+        refresh()
+    }
+
+    func hideTooltip(_ id: String) {
+        guard editor.tooltip?.id == id else { return }
+        editor.tooltip = nil
+        refresh()
     }
 
     /// 没选工具时改颜色/粗细，说明要开始画：自动选上画笔，省得再去点工具。
@@ -492,17 +547,25 @@ final class ScreenshotSession {
 
     private func syncStyleFromSelection() {
         if let id = selectedID, let item = document.items.first(where: { $0.id == id }) {
-            editor.style = item.style
+            var style = item.style
+            if !(item is MosaicAnnotation) {
+                style.mosaicMode = store.screenshotMosaicMode
+            }
+            editor.style = style
         }
     }
 
     func undo() {
         commitPendingText()
+        editor.isMosaicMenuOpen = false
+        editor.tooltip = nil
         if document.undo() { afterHistoryChange() }
     }
 
     func redo() {
         commitPendingText()
+        editor.isMosaicMenuOpen = false
+        editor.tooltip = nil
         if document.redo() { afterHistoryChange() }
     }
 

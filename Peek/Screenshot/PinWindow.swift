@@ -7,11 +7,20 @@ import SwiftUI
 struct PinButtonView: View {
     static let size = CGSize(width: ScreenshotGeometry.pinButtonDiameter, height: ScreenshotGeometry.pinButtonDiameter)
 
-    var action: () -> Void
+    var state: ScreenshotEditorState
+    var actions: ScreenshotToolbarActions
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        ScreenshotTooltipButton(
+            id: "action.pin",
+            help: "Pin to Screen (⌘T)",
+            source: .pin,
+            suppressed: state.isMosaicMenuOpen,
+            onShow: actions.showTooltip,
+            onHide: actions.hideTooltip,
+            action: actions.pin
+        ) {
             Image(systemName: "pin")
                 .environment(\.locale, Locale(identifier: "en"))
                 .font(.system(size: 13, weight: .regular))
@@ -21,9 +30,8 @@ struct PinButtonView: View {
                 .overlay { Circle().strokeBorder(PanelPalette.networkAccent.opacity(0.5), lineWidth: 1) }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Pin to Screen (⌘T)")
+        .coordinateSpace(name: ScreenshotToolbarTooltip.coordinateSpace)
     }
 }
 

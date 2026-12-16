@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import CoreImage
 import Foundation
 
 /// 标注可选颜色。固定色，不随皮肤变化。
@@ -29,23 +30,43 @@ enum AnnotationColor: String, CaseIterable, Identifiable {
     }
 }
 
+/// 马赛克效果模式：像素块或高斯模糊。
+enum MosaicMode: String, CaseIterable, Identifiable {
+    case pixelate
+    case blur
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .pixelate: "squareshape.split.3x3"
+        case .blur: "drop.halffull"
+        }
+    }
+}
+
 /// 粗细档位，0 细、1 中、2 粗。各工具把档位映射成自己的具体尺寸（见 `docs/screenshot.md` 第 7 节）。
 struct AnnotationStyle: Equatable {
     var color: AnnotationColor = .red
     var level: Int = 1
+    var mosaicMode: MosaicMode = .pixelate
 
     var clampedLevel: Int { min(max(level, 0), 2) }
     var lineWidth: CGFloat { [2, 4, 6][clampedLevel] }
     var fontSize: CGFloat { [14, 20, 28][clampedLevel] }
     var badgeDiameter: CGFloat { [20, 28, 38][clampedLevel] }
     var mosaicBlock: CGFloat { [8, 14, 22][clampedLevel] }
+    var blurRadius: CGFloat { [6, 12, 20][clampedLevel] }
 }
 
-/// 绘制标注用的底图。`scale` 是像素和逻辑点的比。马赛克用的像素化图按块大小缓存。
+/// 绘制标注用的底图。`scale` 是像素和逻辑点的比。马赛克用的像素化/高斯模糊图按参数缓存。
 final class AnnotationBase {
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
     let image: CGImage
     let scale: CGFloat
     private var pixelated: [Int: CGImage] = [:]
+    private var blurred: [Int: CGImage] = [:]
 
     init(image: CGImage, scale: CGFloat) {
         self.image = image
@@ -68,6 +89,21 @@ final class AnnotationBase {
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: size.width / block, height: size.height / block))
         guard let result = ctx.makeImage() else { return nil }
         pixelated[key] = result
+        return result
+    }
+
+    /// 对底图做高斯模糊，`radius` 为逻辑点半径。先做边缘延展再裁回原尺寸，避免边缘发黑。
+    func blurredImage(radius: CGFloat) -> CGImage? {
+        let key = Int(radius.rounded())
+        if let cached = blurred[key] { return cached }
+        let ciImage = CIImage(cgImage: image)
+        guard let filter = CIFilter(name: "CIGaussianBlur") else { return nil }
+        filter.setValue(ciImage.clampedToExtent(), forKey: kCIInputImageKey)
+        filter.setValue(radius * scale, forKey: kCIInputRadiusKey)
+        guard let output = filter.outputImage?.cropped(to: ciImage.extent),
+              let result = Self.ciContext.createCGImage(output, from: ciImage.extent)
+        else { return nil }
+        blurred[key] = result
         return result
     }
 
@@ -312,17 +348,27 @@ struct MosaicAnnotation: Annotation {
     var bounds: CGRect { rect }
 
     func draw(in ctx: CGContext, base: AnnotationBase) {
-        let block = style.mosaicBlock
-        guard let small = base.pixelatedImage(block: block) else { return }
         let size = base.logicalSize
-        ctx.saveGState()
-        ctx.clip(to: rect)
-        ctx.interpolationQuality = .none
-        // 像素化图贴底图左下角，所以在 Y 向下的坐标里它的顶边会在 `size.height - 高` 处。
-        let h = CGFloat(small.height) * block
-        let w = CGFloat(small.width) * block
-        drawImageUpright(small, in: CGRect(x: 0, y: size.height - h, width: w, height: h), ctx: ctx)
-        ctx.restoreGState()
+        switch style.mosaicMode {
+        case .pixelate:
+            let block = style.mosaicBlock
+            guard let small = base.pixelatedImage(block: block) else { return }
+            ctx.saveGState()
+            ctx.clip(to: rect)
+            ctx.interpolationQuality = .none
+            // 像素化图贴底图左下角，所以在 Y 向下的坐标里它的顶边会在 `size.height - 高` 处。
+            let h = CGFloat(small.height) * block
+            let w = CGFloat(small.width) * block
+            drawImageUpright(small, in: CGRect(x: 0, y: size.height - h, width: w, height: h), ctx: ctx)
+            ctx.restoreGState()
+        case .blur:
+            guard let blurred = base.blurredImage(radius: style.blurRadius) else { return }
+            ctx.saveGState()
+            ctx.clip(to: rect)
+            ctx.interpolationQuality = .high
+            drawImageUpright(blurred, in: CGRect(origin: .zero, size: size), ctx: ctx)
+            ctx.restoreGState()
+        }
     }
 
     func hitTest(_ point: CGPoint, tolerance: CGFloat) -> Bool {
