@@ -61,12 +61,11 @@ struct AnnotationStyle: Equatable {
 
 /// 绘制标注用的底图。`scale` 是像素和逻辑点的比。马赛克用的像素化/高斯模糊图按参数缓存。
 final class AnnotationBase {
-    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-
     let image: CGImage
     let scale: CGFloat
     private var pixelated: [Int: CGImage] = [:]
     private var blurred: [Int: CGImage] = [:]
+    private lazy var ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
     init(image: CGImage, scale: CGFloat) {
         self.image = image
@@ -101,7 +100,7 @@ final class AnnotationBase {
         filter.setValue(ciImage.clampedToExtent(), forKey: kCIInputImageKey)
         filter.setValue(radius * scale, forKey: kCIInputRadiusKey)
         guard let output = filter.outputImage?.cropped(to: ciImage.extent),
-              let result = Self.ciContext.createCGImage(output, from: ciImage.extent)
+              let result = ciContext.createCGImage(output, from: ciImage.extent)
         else { return nil }
         blurred[key] = result
         return result
