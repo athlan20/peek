@@ -230,6 +230,12 @@ tools/package.sh --arch arm64       # 仅打 Apple Silicon 单架构包
 
 ---
 
+## 许可证
+
+Peek 采用 [MIT 许可证](LICENSE)。
+
+---
+
 ## 支持作者
 
 喜欢这个项目？[请作者喝杯咖啡 ☕](https://peek.yuntianyou.cc/#sponsor)
