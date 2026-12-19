@@ -230,6 +230,12 @@ Detailed specifications and guides live in [`docs/`](docs/):
 
 ---
 
+## License
+
+Peek is licensed under the [MIT License](LICENSE).
+
+---
+
 ## Support
 
 Enjoying Peek? [Buy the author a coffee ☕](https://peek.yuntianyou.cc/#sponsor)
