@@ -209,6 +209,12 @@ final class OverlayView: NSView, NSTextFieldDelegate {
         session?.mouseUp(screen: index, point: convert(event.locationInWindow, from: nil))
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        guard !isOnToolbar(p) else { return }
+        session?.rightMouseDown(screen: index, point: p)
+    }
+
     override func keyDown(with event: NSEvent) {
         if session?.handleKey(event) != true { super.keyDown(with: event) }
     }
