@@ -440,4 +440,159 @@ final class ScreenshotTests: XCTestCase {
         defaults.set("invalid", forKey: SettingsStore.screenshotMosaicModeKey)
         XCTAssertEqual(store.screenshotMosaicMode, .pixelate)
     }
+
+    // MARK: - 会话右键与重选状态流转
+
+    @MainActor
+    private func makeSession(
+        snapshots: [ScreenSnapshot]? = nil,
+        windows: [ScreenshotWindowInfo] = [],
+        onClose: @escaping () -> Void = {}
+    ) throws -> (ScreenshotSession, UserDefaults, String) {
+        let (defaults, name) = try makeDefaults()
+        let store = SettingsStore(defaults: defaults)
+        let snaps = snapshots ?? [
+            ScreenSnapshot(
+                displayID: 1,
+                bounds: CGRect(x: 0, y: 0, width: 1000, height: 600),
+                image: solidImage(width: 1000, height: 600, gray: 128),
+                scale: 1),
+        ]
+        let context = CaptureContext(snapshots: snaps, scWindows: [:])
+        let session = ScreenshotSession(
+            context: context, windows: windows, store: store, onPin: { _, _, _ in },
+            onOCR: { _, _ in }, onScrollCapture: { _ in }, onClose: onClose)
+        session.loadScreensForTesting(snaps)
+        return (session, defaults, name)
+    }
+
+    @MainActor
+    private func dragSelection(on session: ScreenshotSession, screen: Int = 0, from start: CGPoint, to end: CGPoint) {
+        session.mouseDown(screen: screen, point: start, clickCount: 1)
+        session.mouseDragged(screen: screen, point: end)
+        session.mouseUp(screen: screen, point: end)
+    }
+
+    @MainActor
+    func testRightClickWithoutSelectionCancelsSession() throws {
+        var closeCount = 0
+        let (session, defaults, name) = try makeSession(onClose: { closeCount += 1 })
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        session.rightMouseDown(screen: 0, point: CGPoint(x: 100, y: 100))
+        XCTAssertEqual(closeCount, 1)
+    }
+
+    @MainActor
+    func testRightClickInsideSelectionDoesNothing() throws {
+        var closeCount = 0
+        let (session, defaults, name) = try makeSession(onClose: { closeCount += 1 })
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        dragSelection(on: session, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 300, y: 260))
+        let original = session.selection
+        XCTAssertNotNil(original)
+
+        session.rightMouseDown(screen: 0, point: CGPoint(x: 200, y: 180))
+        XCTAssertEqual(closeCount, 0)
+        XCTAssertEqual(session.selection, original)
+        XCTAssertEqual(session.selectionScreen, 0)
+        XCTAssertNil(session.hoverRect)
+    }
+
+    @MainActor
+    func testRightClickOutsideSelectionResetsAndRefreshesHover() throws {
+        var closeCount = 0
+        let targetWindow = ScreenshotWindowInfo(
+            windowID: 42, ownerPID: ProcessInfo.processInfo.processIdentifier + 1,
+            bounds: CGRect(x: 400, y: 100, width: 300, height: 200), layer: 0, alpha: 1)
+        let (session, defaults, name) = try makeSession(windows: [targetWindow], onClose: { closeCount += 1 })
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        dragSelection(on: session, from: CGPoint(x: 50, y: 50), to: CGPoint(x: 200, y: 200))
+        session.selectTool(.pen)
+        session.mouseDown(screen: 0, point: CGPoint(x: 100, y: 100), clickCount: 1)
+        session.mouseDragged(screen: 0, point: CGPoint(x: 140, y: 140))
+        XCTAssertNotNil(session.preview)
+
+        session.rightMouseDown(screen: 0, point: CGPoint(x: 450, y: 150))
+        XCTAssertEqual(closeCount, 0)
+        XCTAssertNil(session.selection)
+        XCTAssertNil(session.selectionScreen)
+        XCTAssertNil(session.preview)
+        XCTAssertTrue(session.document.items.isEmpty)
+        if case .none = session.interaction {} else { XCTFail("Expected interaction reset to .none") }
+        XCTAssertEqual(session.hoverScreen, 0)
+        XCTAssertEqual(session.hoverRect, targetWindow.bounds)
+    }
+
+    @MainActor
+    func testRightClickOnOtherScreenRefreshesHoverOnThatScreen() throws {
+        let secondaryWindow = ScreenshotWindowInfo(
+            windowID: 99, ownerPID: ProcessInfo.processInfo.processIdentifier + 1,
+            bounds: CGRect(x: 1100, y: 120, width: 250, height: 180), layer: 0, alpha: 1)
+        let snapshots = [
+            ScreenSnapshot(
+                displayID: 1, bounds: CGRect(x: 0, y: 0, width: 1000, height: 600),
+                image: solidImage(width: 1000, height: 600, gray: 128), scale: 1),
+            ScreenSnapshot(
+                displayID: 2, bounds: CGRect(x: 1000, y: 0, width: 800, height: 600),
+                image: solidImage(width: 800, height: 600, gray: 128), scale: 1),
+        ]
+        var closeCount = 0
+        let (session, defaults, name) = try makeSession(
+            snapshots: snapshots, windows: [secondaryWindow], onClose: { closeCount += 1 })
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        dragSelection(on: session, screen: 0, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 300, y: 260))
+        session.rightMouseDown(screen: 1, point: CGPoint(x: 150, y: 150))
+
+        XCTAssertEqual(closeCount, 0)
+        XCTAssertNil(session.selection)
+        XCTAssertEqual(session.hoverScreen, 1)
+        XCTAssertEqual(session.hoverRect, CGRect(x: 100, y: 120, width: 250, height: 180))
+    }
+
+    @MainActor
+    func testLeftMouseDownOutsideSelectionKeepsHoverRectNil() throws {
+        let targetWindow = ScreenshotWindowInfo(
+            windowID: 77, ownerPID: ProcessInfo.processInfo.processIdentifier + 1,
+            bounds: CGRect(x: 400, y: 100, width: 300, height: 200), layer: 0, alpha: 1)
+        let (session, defaults, name) = try makeSession(windows: [targetWindow])
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        dragSelection(on: session, from: CGPoint(x: 50, y: 50), to: CGPoint(x: 200, y: 200))
+        XCTAssertNotNil(session.selection)
+
+        // 左键在选区外按下重选：清空旧选区但不恢复 hoverRect，防止闪屏。
+        session.mouseDown(screen: 0, point: CGPoint(x: 450, y: 150), clickCount: 1)
+        XCTAssertNil(session.selection)
+        XCTAssertNil(session.hoverRect)
+        XCTAssertNil(session.highlight(forScreen: 0))
+        if case .pending = session.interaction {} else { XCTFail("Expected interaction to be .pending") }
+
+        // 小幅移动（≤ 3pt）和意外 mouseMoved 都不应恢复悬停高亮。
+        session.mouseMoved(screen: 0, point: CGPoint(x: 452, y: 150))
+        session.mouseDragged(screen: 0, point: CGPoint(x: 452, y: 150))
+        XCTAssertNil(session.hoverRect)
+
+        // 直接松手仍按单击选中鼠标下的窗口。
+        session.mouseUp(screen: 0, point: CGPoint(x: 452, y: 150))
+        XCTAssertEqual(session.selection, targetWindow.bounds)
+        XCTAssertNil(session.hoverRect)
+    }
+
+    @MainActor
+    func testTooSmallSelectionReleaseRefreshesHoverAtReleasePoint() throws {
+        let targetWindow = ScreenshotWindowInfo(
+            windowID: 88, ownerPID: ProcessInfo.processInfo.processIdentifier + 1,
+            bounds: CGRect(x: 300, y: 200, width: 250, height: 200), layer: 0, alpha: 1)
+        let (session, defaults, name) = try makeSession(windows: [targetWindow])
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        dragSelection(on: session, from: CGPoint(x: 320, y: 220), to: CGPoint(x: 325, y: 224))
+        XCTAssertNil(session.selection)
+        XCTAssertEqual(session.hoverScreen, 0)
+        XCTAssertEqual(session.hoverRect, targetWindow.bounds)
+    }
 }
