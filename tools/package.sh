@@ -72,6 +72,10 @@ for arch in "${archs[@]}"; do
     || { echo "错误：期望单架构 $arch，实际得到 $built_archs" >&2; exit 1; }
 
   codesign --verify --deep --strict "$app"
+  [[ -f "$app/Contents/Resources/LICENSE" ]] \
+    || { echo "错误：$app 缺少 Contents/Resources/LICENSE" >&2; exit 1; }
+  cmp -s "$root/LICENSE" "$app/Contents/Resources/LICENSE" \
+    || { echo "错误：$app/Contents/Resources/LICENSE 与根目录 LICENSE 不一致" >&2; exit 1; }
   bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
   version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
   if [[ "$bundle_id" != "cc.yuntianyou.peek" ]]; then
