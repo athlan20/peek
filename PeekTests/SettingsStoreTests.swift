@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Peek
 
@@ -188,5 +189,168 @@ final class SettingsStoreTests: XCTestCase {
                 XCTAssertNotNil(value.accessibilityValue)
             }
         }
+    }
+
+    // MARK: - 菜单栏隐藏图标与无箭头网络渲染
+
+    func testMenuBarShowIconDefaultsToTrueAndPersists() {
+        // 旧数据没有该键时默认显示图标
+        XCTAssertTrue(store.menuBarShowIcon)
+        XCTAssertTrue(SettingsStore.menuBarShowIcon(from: defaults))
+
+        store.menuBarShowIcon = false
+        XCTAssertEqual(defaults.object(forKey: SettingsStore.menuBarShowIconKey) as? Bool, false)
+        XCTAssertFalse(store.menuBarShowIcon)
+        XCTAssertFalse(SettingsStore.menuBarShowIcon(from: defaults))
+
+        store.menuBarShowIcon = true
+        XCTAssertEqual(defaults.object(forKey: SettingsStore.menuBarShowIconKey) as? Bool, true)
+        XCTAssertTrue(store.menuBarShowIcon)
+    }
+
+    func testMenuBarShowIconFallsBackToTrueForInvalidStoredValue() {
+        defaults.set("no", forKey: SettingsStore.menuBarShowIconKey)
+        XCTAssertTrue(store.menuBarShowIcon)
+        XCTAssertTrue(SettingsStore.menuBarShowIcon(from: defaults))
+    }
+
+    @MainActor
+    func testMenuBarMetricManagerPersistsShowIcon() {
+        let manager = MenuBarMetricManager(store: store)
+        XCTAssertTrue(manager.showIcon)
+
+        manager.setShowIcon(false)
+        XCTAssertFalse(manager.showIcon)
+        XCTAssertFalse(store.menuBarShowIcon)
+
+        let reloaded = MenuBarMetricManager(store: store)
+        XCTAssertFalse(reloaded.showIcon)
+
+        manager.setShowIcon(true)
+        XCTAssertTrue(manager.showIcon)
+        XCTAssertTrue(store.menuBarShowIcon)
+    }
+
+    func testMenuBarEffectiveShowIconFallback() {
+        XCTAssertTrue(MenuBarStatusImage.effectiveShowIcon(for: .none, showIcon: false))
+        XCTAssertTrue(MenuBarStatusImage.effectiveShowIcon(for: .none, showIcon: true))
+        XCTAssertFalse(MenuBarStatusImage.effectiveShowIcon(for: .singleLine(metric: .cpu, text: "23%"), showIcon: false))
+        XCTAssertTrue(MenuBarStatusImage.effectiveShowIcon(for: .singleLine(metric: .cpu, text: "23%"), showIcon: true))
+        XCTAssertFalse(MenuBarStatusImage.effectiveShowIcon(for: .network(up: "240K", down: "1.2M"), showIcon: false))
+    }
+
+    @MainActor
+    func testMenuBarStatusImageSizesAndNoneFallback() throws {
+        let noneWithIcon = MenuBarStatusImage.render(value: .none, showIcon: true)
+        let noneWithoutIcon = MenuBarStatusImage.render(value: .none, showIcon: false)
+        XCTAssertTrue(noneWithIcon === noneWithoutIcon)
+        XCTAssertTrue(noneWithoutIcon.isTemplate)
+        XCTAssertEqual(noneWithoutIcon.size, NSSize(width: MenuBarStatusImage.iconSize, height: MenuBarStatusImage.iconSize))
+        XCTAssertTrue(try hasOpaquePixel(in: noneWithoutIcon, rect: NSRect(x: 0, y: 0, width: 15, height: 15)))
+
+        let iconOffset = MenuBarStatusImage.iconSize + MenuBarStatusImage.iconGap
+        let cases: [(MenuBarDisplayValue, CGFloat)] = [
+            (.singleLine(metric: .cpu, text: "23%"), MenuBarStatusImage.percentWidth),
+            (.singleLine(metric: .memory, text: "68%"), MenuBarStatusImage.percentWidth),
+            (.singleLine(metric: .temperature, text: "43°C"), MenuBarStatusImage.tempWidth),
+            (.network(up: "240K", down: "1.2M"), MenuBarStatusImage.rateValueWidth),
+        ]
+
+        for (value, expectedTextWidth) in cases {
+            let withIcon = MenuBarStatusImage.render(value: value, showIcon: true)
+            let withoutIcon = MenuBarStatusImage.render(value: value, showIcon: false)
+            XCTAssertTrue(withIcon.isTemplate)
+            XCTAssertTrue(withoutIcon.isTemplate)
+            XCTAssertEqual(withIcon.size, NSSize(width: iconOffset + expectedTextWidth, height: MenuBarStatusImage.height))
+            XCTAssertEqual(withoutIcon.size, NSSize(width: expectedTextWidth, height: MenuBarStatusImage.height))
+            XCTAssertEqual(withIcon.size.width - withoutIcon.size.width, iconOffset)
+        }
+    }
+
+    @MainActor
+    func testMenuBarStatusImageFixedWidthZeroJitter() {
+        let cpuValues = ["5%", "23%", "99%", "100%"].map { MenuBarDisplayValue.singleLine(metric: .cpu, text: $0) }
+        let tempValues = ["4°C", "43°C", "99°C", "100°C"].map { MenuBarDisplayValue.singleLine(metric: .temperature, text: $0) }
+        let netValues = [
+            MenuBarDisplayValue.network(up: "0K", down: "0K"),
+            MenuBarDisplayValue.network(up: "240K", down: "1.2M"),
+            MenuBarDisplayValue.network(up: "999K", down: "999K"),
+        ]
+
+        for group in [cpuValues, tempValues, netValues] {
+            for showIcon in [true, false] {
+                let widths = Set(group.map { MenuBarStatusImage.render(value: $0, showIcon: showIcon).size.width })
+                XCTAssertEqual(widths.count, 1, "Expected constant width for showIcon=\(showIcon), got \(widths)")
+            }
+        }
+    }
+
+    @MainActor
+    func testMenuBarStatusImageCacheKeyIncludesShowIcon() {
+        let value = MenuBarDisplayValue.singleLine(metric: .cpu, text: "42%")
+        let withIconFirst = MenuBarStatusImage.render(value: value, showIcon: true)
+        let withoutIconFirst = MenuBarStatusImage.render(value: value, showIcon: false)
+        let withIconSecond = MenuBarStatusImage.render(value: value, showIcon: true)
+        let withoutIconSecond = MenuBarStatusImage.render(value: value, showIcon: false)
+
+        XCTAssertTrue(withIconFirst !== withoutIconFirst)
+        XCTAssertTrue(withIconFirst === withIconSecond)
+        XCTAssertTrue(withoutIconFirst === withoutIconSecond)
+        XCTAssertGreaterThan(withIconFirst.size.width, withoutIconFirst.size.width)
+    }
+
+    @MainActor
+    func testMenuBarNetworkHasNoArrowsAndKeepsAccessibilitySemantics() throws {
+        let value = MenuBarDisplayValue.network(up: "0K", down: "0K")
+        XCTAssertEqual(value.accessibilityValue, "↑0K ↓0K")
+
+        let arrowWidth = ceil(("↑" as NSString).size(withAttributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium),
+        ]).width)
+        let image = MenuBarStatusImage.render(value: value, showIcon: false)
+        XCTAssertEqual(image.size.width, MenuBarStatusImage.rateValueWidth)
+        XCTAssertLessThan(image.size.width, arrowWidth + 1 + MenuBarStatusImage.rateValueWidth)
+
+        // 右对齐绘制 "0K" 时，左侧原本画 ↑ / ↓ 箭头的区域应完全透明（无像素）
+        XCTAssertFalse(try hasOpaquePixel(in: image, rect: NSRect(x: 0, y: 0, width: arrowWidth, height: MenuBarStatusImage.height)))
+        // 上下两行数字均应有绘制像素
+        let halfH = MenuBarStatusImage.height / 2
+        XCTAssertTrue(try hasOpaquePixel(in: image, rect: NSRect(x: arrowWidth, y: 0, width: image.size.width - arrowWidth, height: halfH)))
+        XCTAssertTrue(try hasOpaquePixel(in: image, rect: NSRect(x: arrowWidth, y: halfH, width: image.size.width - arrowWidth, height: halfH)))
+    }
+
+    private func hasOpaquePixel(in image: NSImage, rect: NSRect) throws -> Bool {
+        let width = Int(ceil(image.size.width))
+        let height = Int(ceil(image.size.height))
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: width * 4,
+            bitsPerPixel: 32
+        ))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: rep))
+        image.draw(in: NSRect(origin: .zero, size: image.size))
+        NSGraphicsContext.current?.flushGraphics()
+
+        let minX = max(0, Int(floor(rect.minX)))
+        let maxX = min(width, Int(ceil(rect.maxX)))
+        let minY = max(0, Int(floor(rect.minY)))
+        let maxY = min(height, Int(ceil(rect.maxY)))
+        for y in minY..<maxY {
+            for x in minX..<maxX {
+                if let color = rep.colorAt(x: x, y: y), color.alphaComponent > 0.05 {
+                    return true
+                }
+            }
+        }
+        return false
     }
 }

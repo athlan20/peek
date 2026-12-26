@@ -115,7 +115,7 @@ enum MenuBarDisplayValue: Hashable, Sendable {
     }
 }
 
-/// 全局菜单栏显示指标状态：驱动菜单栏标签与设置窗口实时同步。
+/// 全局菜单栏显示指标与图标开关状态：驱动菜单栏标签与设置窗口实时同步。
 @MainActor
 @Observable
 final class MenuBarMetricManager {
@@ -124,10 +124,12 @@ final class MenuBarMetricManager {
     private let store: SettingsStore
 
     private(set) var metric: MenuBarMetric
+    private(set) var showIcon: Bool
 
     init(store: SettingsStore = SettingsStore()) {
         self.store = store
         self.metric = store.menuBarMetric
+        self.showIcon = store.menuBarShowIcon
     }
 
     func setMetric(_ newMetric: MenuBarMetric) {
@@ -135,5 +137,11 @@ final class MenuBarMetricManager {
         store.menuBarMetric = newMetric
         metric = store.menuBarMetric
         SystemMonitor.shared.restartTimer()
+    }
+
+    func setShowIcon(_ newValue: Bool) {
+        guard showIcon != newValue else { return }
+        store.menuBarShowIcon = newValue
+        showIcon = store.menuBarShowIcon
     }
 }
