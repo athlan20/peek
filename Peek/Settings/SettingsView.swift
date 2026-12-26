@@ -147,53 +147,71 @@ struct SettingsView: View {
 
                 Rectangle().fill(PanelPalette.divider).frame(height: 1)
 
-                // 菜单栏显示指标
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Menu bar")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(PanelPalette.textPrimary)
-                        Text("Metric shown beside the icon")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(PanelPalette.textMuted)
-                    }
-                    Spacer()
-                    HStack(spacing: 3) {
-                        ForEach(MenuBarMetric.allCases) { option in
-                            let active = menuBarMetricManager.metric == option
-                            Button {
-                                withAnimation(.easeOut(duration: 0.15)) {
-                                    menuBarMetricManager.setMetric(option)
-                                }
-                            } label: {
-                                Text(option.titleKey)
-                                    .font(.system(size: 11, weight: active ? .semibold : .medium))
-                                    .foregroundStyle(active ? PanelPalette.textPrimary : PanelPalette.textSecondary)
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 22)
-                                    .background {
-                                        if active {
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .fill(PanelPalette.networkAccent.opacity(0.24))
-                                                .overlay {
-                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                        .strokeBorder(PanelPalette.networkAccent.opacity(0.55), lineWidth: 1)
-                                                }
-                                        }
+                // 菜单栏显示指标与图标开关
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Menu bar")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(PanelPalette.textPrimary)
+                            Text("Metric shown beside the icon")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(PanelPalette.textMuted)
+                        }
+                        Spacer()
+                        HStack(spacing: 3) {
+                            ForEach(MenuBarMetric.allCases) { option in
+                                let active = menuBarMetricManager.metric == option
+                                Button {
+                                    withAnimation(.easeOut(duration: 0.15)) {
+                                        menuBarMetricManager.setMetric(option)
                                     }
+                                } label: {
+                                    Text(option.titleKey)
+                                        .font(.system(size: 11, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? PanelPalette.textPrimary : PanelPalette.textSecondary)
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 22)
+                                        .background {
+                                            if active {
+                                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                    .fill(PanelPalette.networkAccent.opacity(0.24))
+                                                    .overlay {
+                                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                            .strokeBorder(PanelPalette.networkAccent.opacity(0.55), lineWidth: 1)
+                                                    }
+                                            }
+                                        }
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                        }
+                        .padding(3)
+                        .background {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(PanelPalette.segmentedTrack)
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(PanelPalette.pillBorder, lineWidth: 1)
                         }
                     }
-                    .padding(3)
-                    .background {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(PanelPalette.segmentedTrack)
+
+                    Toggle(isOn: menuBarShowIconBinding) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Show menu bar icon")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(PanelPalette.textPrimary)
+                            Text(menuBarMetricManager.metric == .none
+                                 ? "Always shown when no metric is selected"
+                                 : "Hide to show only the number in the menu bar")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(PanelPalette.textMuted)
+                        }
                     }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(PanelPalette.pillBorder, lineWidth: 1)
-                    }
+                    .toggleStyle(.switch)
+                    .tint(PanelPalette.cpuAccent)
+                    .disabled(menuBarMetricManager.metric == .none)
                 }
 
                 Rectangle().fill(PanelPalette.divider).frame(height: 1)
@@ -523,6 +541,12 @@ struct SettingsView: View {
         Binding(
             get: { model.screenshotEnabled },
             set: { model.setScreenshotEnabled($0) })
+    }
+
+    private var menuBarShowIconBinding: Binding<Bool> {
+        Binding(
+            get: { menuBarMetricManager.showIcon },
+            set: { menuBarMetricManager.setShowIcon($0) })
     }
 
     private var launchAtLoginSelection: Binding<Bool> {

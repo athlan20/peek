@@ -44,23 +44,29 @@ struct PeekApp: App {
 /// 放两个 `Image` 会丢掉第二个，所以把图标与固定宽度的指标合并绘制为单张模板 `NSImage`。
 private struct MenuBarLabel: View {
     var monitor: SystemMonitor = .shared
+    private var menuBarMetricManager: MenuBarMetricManager = .shared
 
     var body: some View {
         let value = monitor.menuBarValue
-        Image(nsImage: MenuBarStatusImage.render(value: value))
+        Image(nsImage: MenuBarStatusImage.render(value: value, showIcon: menuBarMetricManager.showIcon))
             .accessibilityLabel(value.accessibilityValue.map { Text("Peek \($0)") } ?? Text("Peek"))
     }
 }
 
-/// 菜单栏状态项的单张固定宽度模板图（左：15×15 Bento 图标，右：固定宽度指标文字）：
-/// - 仅图标：15×15 Bento 图标。
-/// - CPU / 内存 / 温度：按 2 位数（`99%` / `99°C`）定宽并左对齐贴紧图标；偶发 3 位数自动微缩字号塞入同宽，零抖动。
-/// - 网络：双行紧凑堆叠（`↑` 在上、`↓` 在下），宽度缩减一半以上且同样固定宽度零抖动。
+/// 菜单栏状态项的单张固定宽度模板图（可选左侧 15×15 Bento 图标，右侧固定宽度指标文字）：
+/// - 仅图标（`.none`）：无论是否关闭图标开关，始终显示 15×15 Bento 图标，避免菜单栏变成空白。
+/// - CPU / 内存 / 温度：按 2 位数（`99%` / `99°C`）定宽；偶发 3 位数自动微缩字号塞入同宽，零抖动。
+/// - 网络：双行紧凑堆叠（上行在上、下行在下，无箭头），按 `rateValueWidth` 固定宽度右对齐，零抖动。
 @MainActor
-private enum MenuBarStatusImage {
-    private nonisolated static let height: CGFloat = 18
-    private nonisolated static let iconSize: CGFloat = 15
-    private nonisolated static let iconGap: CGFloat = 4
+enum MenuBarStatusImage {
+    struct CacheKey: Hashable, Sendable {
+        let value: MenuBarDisplayValue
+        let showIcon: Bool
+    }
+
+    nonisolated static let height: CGFloat = 18
+    nonisolated static let iconSize: CGFloat = 15
+    nonisolated static let iconGap: CGFloat = 4
     private nonisolated static let baseFontSize: CGFloat = 12
 
     private nonisolated static func singleLineAttributes(fontSize: CGFloat = baseFontSize) -> [NSAttributedString.Key: Any] {
@@ -77,20 +83,29 @@ private enum MenuBarStatusImage {
         ]
     }
 
-    private static let percentWidth: CGFloat = ceil(("99%" as NSString).size(withAttributes: singleLineAttributes()).width)
-    private static let tempWidth: CGFloat = ceil(("99°C" as NSString).size(withAttributes: singleLineAttributes()).width)
-    private static let arrowWidth: CGFloat = ceil(("↑" as NSString).size(withAttributes: stackedAttributes()).width)
-    private static let rateValueWidth: CGFloat = ceil(("999K" as NSString).size(withAttributes: stackedAttributes()).width)
-    private static let networkWidth: CGFloat = arrowWidth + 1 + rateValueWidth
+    static let percentWidth: CGFloat = ceil(("99%" as NSString).size(withAttributes: singleLineAttributes()).width)
+    static let tempWidth: CGFloat = ceil(("99°C" as NSString).size(withAttributes: singleLineAttributes()).width)
+    static let rateValueWidth: CGFloat = ceil(("999K" as NSString).size(withAttributes: stackedAttributes()).width)
+    private static let networkWidth: CGFloat = rateValueWidth
 
     private static let maxCacheEntries = 128
-    private static var cache: [MenuBarDisplayValue: NSImage] = [:]
+    private static var cache: [CacheKey: NSImage] = [:]
 
-    static func render(value: MenuBarDisplayValue) -> NSImage {
+    /// 兜底保护：`.none`（仅图标）时忽略隐藏图标配置，始终显示 Bento 图标。
+    nonisolated static func effectiveShowIcon(for value: MenuBarDisplayValue, showIcon: Bool) -> Bool {
+        if case .none = value {
+            return true
+        }
+        return showIcon
+    }
+
+    static func render(value: MenuBarDisplayValue, showIcon: Bool = true) -> NSImage {
         if case .none = value {
             return MenuBarBentoIcon.templateImage
         }
-        if let cached = cache[value] {
+        let resolvedShowIcon = effectiveShowIcon(for: value, showIcon: showIcon)
+        let key = CacheKey(value: value, showIcon: resolvedShowIcon)
+        if let cached = cache[key] {
             return cached
         }
         let image: NSImage
@@ -99,22 +114,24 @@ private enum MenuBarStatusImage {
             return MenuBarBentoIcon.templateImage
         case .singleLine(let metric, let text):
             let width = metric == .temperature ? tempWidth : percentWidth
-            image = singleLine(text, textWidth: width)
+            image = singleLine(text, textWidth: width, showIcon: resolvedShowIcon)
         case .network(let up, let down):
-            image = stackedNetwork(up: up, down: down)
+            image = stackedNetwork(up: up, down: down, showIcon: resolvedShowIcon)
         }
         if cache.count >= maxCacheEntries {
             cache.removeAll(keepingCapacity: true)
         }
-        cache[value] = image
+        cache[key] = image
         return image
     }
 
-    private static func singleLine(_ text: String, textWidth: CGFloat) -> NSImage {
-        let totalWidth = iconSize + iconGap + textWidth
-        let textOriginX = iconSize + iconGap
+    private static func singleLine(_ text: String, textWidth: CGFloat, showIcon: Bool) -> NSImage {
+        let textOriginX = showIcon ? iconSize + iconGap : 0
+        let totalWidth = textOriginX + textWidth
         let image = NSImage(size: NSSize(width: totalWidth, height: height), flipped: true) { _ in
-            MenuBarBentoIcon.draw(in: NSRect(x: 0, y: (height - iconSize) / 2, width: iconSize, height: iconSize))
+            if showIcon {
+                MenuBarBentoIcon.draw(in: NSRect(x: 0, y: (height - iconSize) / 2, width: iconSize, height: iconSize))
+            }
 
             let ns = text as NSString
             var fontSize = baseFontSize
@@ -139,18 +156,17 @@ private enum MenuBarStatusImage {
         return image
     }
 
-    private static func stackedNetwork(up: String, down: String) -> NSImage {
+    private static func stackedNetwork(up: String, down: String, showIcon: Bool) -> NSImage {
         let textWidth = networkWidth
-        let totalWidth = iconSize + iconGap + textWidth
-        let textOriginX = iconSize + iconGap
-        let arrowW = arrowWidth
+        let textOriginX = showIcon ? iconSize + iconGap : 0
+        let totalWidth = textOriginX + textWidth
         let rowHeight = height / 2
         let image = NSImage(size: NSSize(width: totalWidth, height: height), flipped: true) { _ in
-            MenuBarBentoIcon.draw(in: NSRect(x: 0, y: (height - iconSize) / 2, width: iconSize, height: iconSize))
+            if showIcon {
+                MenuBarBentoIcon.draw(in: NSRect(x: 0, y: (height - iconSize) / 2, width: iconSize, height: iconSize))
+            }
 
             let attrs = stackedAttributes()
-            let upArrow = "↑" as NSString
-            let downArrow = "↓" as NSString
             let upText = up as NSString
             let downText = down as NSString
 
@@ -158,16 +174,14 @@ private enum MenuBarStatusImage {
             let topY = (rowHeight - textHeight) / 2
             let bottomY = rowHeight + (rowHeight - textHeight) / 2
 
-            upArrow.draw(at: NSPoint(x: textOriginX, y: topY), withAttributes: attrs)
             let upWidth = upText.size(withAttributes: attrs).width
             upText.draw(
-                at: NSPoint(x: textOriginX + max(arrowW + 1, textWidth - upWidth), y: topY),
+                at: NSPoint(x: textOriginX + max(0, textWidth - upWidth), y: topY),
                 withAttributes: attrs)
 
-            downArrow.draw(at: NSPoint(x: textOriginX, y: bottomY), withAttributes: attrs)
             let downWidth = downText.size(withAttributes: attrs).width
             downText.draw(
-                at: NSPoint(x: textOriginX + max(arrowW + 1, textWidth - downWidth), y: bottomY),
+                at: NSPoint(x: textOriginX + max(0, textWidth - downWidth), y: bottomY),
                 withAttributes: attrs)
             return true
         }

@@ -9,6 +9,7 @@ import Foundation
 /// - `app.language`：界面语言（`system` / `en` / `zh-Hans`），默认跟随系统。
 /// - `app.appearance`：界面外观（`system` / `light` / `dark`），默认跟随系统。
 /// - `app.menuBarMetric`：菜单栏显示指标（`cpu` / `memory` / `network` / `temperature` / `none`），默认 `cpu`。
+/// - `app.menuBarShowIcon`：菜单栏是否显示 Bento 图标，默认 `true`。
 ///
 /// - `modules.<id>.enabled`：功能模块开关，缺省关闭（旧数据没有这个键，所以全部关闭）。
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
@@ -28,6 +29,7 @@ struct SettingsStore {
     static let appLanguageKey = "app.language"
     static let appAppearanceKey = "app.appearance"
     static let menuBarMetricKey = "app.menuBarMetric"
+    static let menuBarShowIconKey = "app.menuBarShowIcon"
     static let screenshotHotKeyCodeKey = "screenshot.hotkey.keyCode"
     static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
     static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
@@ -165,6 +167,23 @@ struct SettingsStore {
         get { Self.menuBarMetric(from: defaults) }
         nonmutating set {
             defaults.set(newValue.rawValue, forKey: Self.menuBarMetricKey)
+        }
+    }
+
+    // MARK: - 菜单栏显示图标
+
+    /// 没有或不是布尔值（兼容旧数据）时默认显示图标。
+    nonisolated static func menuBarShowIcon(from defaults: UserDefaults) -> Bool {
+        guard let raw = defaults.object(forKey: menuBarShowIconKey),
+              let flag = raw as? Bool
+        else { return true }
+        return flag
+    }
+
+    var menuBarShowIcon: Bool {
+        get { Self.menuBarShowIcon(from: defaults) }
+        nonmutating set {
+            defaults.set(newValue, forKey: Self.menuBarShowIconKey)
         }
     }
 
