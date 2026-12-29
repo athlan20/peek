@@ -195,7 +195,10 @@ final class OverlayView: NSView, NSTextViewDelegate {
             mosaicMenuHost.frame = CGRect(origin: menuOrigin, size: MosaicModeMenuView.size)
         }
         updateTooltip(show: show && !showMosaicMenu, tip: session.editor.tooltip)
-        if textEditor != nil { updateTextBorderColor() }
+        if textEditor != nil {
+            updateTextEditingStyle(session.editor.style)
+            updateTextBorderColor()
+        }
         window?.invalidateCursorRects(for: self)
         updateCursor(at: window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) })
     }
@@ -447,6 +450,40 @@ final class OverlayView: NSView, NSTextViewDelegate {
         textEditor = editor
         textStyle = style
         updateTextBorderColor()
+        updateTextEditorLayout()
+        window?.makeFirstResponder(editor)
+    }
+
+    /// 供单元测试检查编辑态输入框属性与尺寸。
+    var textEditorForTesting: NSTextView? { textEditor }
+
+    /// 编辑态下同步工具栏最新颜色与字号（不丢焦点、不提前提交，保留选区并兼容 IME 组合态）。
+    func updateTextEditingStyle(_ style: AnnotationStyle) {
+        guard let editor = textEditor else { return }
+        let needsVisualUpdate = textStyle.color != style.color || textStyle.level != style.level
+        textStyle = style
+        guard needsVisualUpdate else { return }
+
+        let font = TextAnnotation.font(for: style.fontSize)
+        let paragraphStyle = TextAnnotation.paragraphStyle(for: style.fontSize)
+        let attrs = TextAnnotation.textAttributes(fontSize: style.fontSize, color: style.color.nsColor)
+
+        editor.font = font
+        editor.defaultParagraphStyle = paragraphStyle
+        editor.textColor = style.color.nsColor
+        editor.insertionPointColor = style.color.nsColor
+        editor.typingAttributes = attrs
+
+        if let storage = editor.textStorage, storage.length > 0 {
+            let selection = editor.selectedRanges
+            let hasMarked = editor.hasMarkedText()
+            let fullRange = NSRange(location: 0, length: storage.length)
+            storage.beginEditing()
+            storage.addAttributes(attrs, range: fullRange)
+            storage.endEditing()
+            if !hasMarked { editor.selectedRanges = selection }
+        }
+
         updateTextEditorLayout()
         window?.makeFirstResponder(editor)
     }

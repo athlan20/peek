@@ -379,6 +379,80 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(clampedBottomRight, CGRect(x: 296, y: 256, width: 100, height: 40))
     }
 
+    @MainActor
+    func testTextEditingUpdatesColorAndFontSizeLiveAndPreservesSelection() throws {
+        let (session, defaults, name) = try makeSession()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let snapshot = session.screens[0].snapshot
+        let actions = ScreenshotToolbarActions(
+            selectTool: { _ in }, setColor: { _ in }, setLevel: { _ in }, setMosaicMode: { _ in },
+            toggleMosaicMenu: {}, showTooltip: { _ in }, hideTooltip: { _ in },
+            undo: {}, redo: {}, cancel: {}, save: {}, copy: {}, pin: {}, scrollCapture: {}, recognizeText: {})
+        let view = OverlayView(session: session, index: 0, snapshot: snapshot, toolbarActions: actions)
+        view.frame = CGRect(origin: .zero, size: snapshot.bounds.size)
+
+        dragSelection(on: session, from: CGPoint(x: 50, y: 50), to: CGPoint(x: 600, y: 400))
+        view.beginTextEditing(at: CGPoint(x: 100, y: 100), style: AnnotationStyle(color: .red, level: 0))
+        let editor = try XCTUnwrap(view.textEditorForTesting)
+        editor.string = "Hello\nWorld"
+        let selectedRange = NSRange(location: 0, length: 5)
+        editor.selectedRange = selectedRange
+        view.textDidChange(Notification(name: NSText.didChangeNotification, object: editor))
+        let initialSize = editor.frame.size
+
+        // 编辑态切换颜色与字号：即时更新 typingAttributes、全文 textStorage、尺寸，且保留选区。
+        let updatedStyle = AnnotationStyle(color: .green, level: 2)
+        view.updateTextEditingStyle(updatedStyle)
+
+        XCTAssertEqual(editor.selectedRange, selectedRange)
+        XCTAssertEqual(editor.font?.pointSize, updatedStyle.fontSize)
+        XCTAssertEqual(editor.textColor, updatedStyle.color.nsColor)
+        XCTAssertEqual((editor.typingAttributes[.font] as? NSFont)?.pointSize, updatedStyle.fontSize)
+        XCTAssertEqual(editor.typingAttributes[.foregroundColor] as? NSColor, updatedStyle.color.nsColor)
+
+        let storage = try XCTUnwrap(editor.textStorage)
+        let firstCharAttrs = storage.attributes(at: 0, effectiveRange: nil)
+        let lastCharAttrs = storage.attributes(at: storage.length - 1, effectiveRange: nil)
+        XCTAssertEqual((firstCharAttrs[.font] as? NSFont)?.pointSize, updatedStyle.fontSize)
+        XCTAssertEqual(firstCharAttrs[.foregroundColor] as? NSColor, updatedStyle.color.nsColor)
+        XCTAssertEqual((lastCharAttrs[.font] as? NSFont)?.pointSize, updatedStyle.fontSize)
+        XCTAssertEqual(lastCharAttrs[.foregroundColor] as? NSColor, updatedStyle.color.nsColor)
+        XCTAssertGreaterThan(editor.frame.width, initialSize.width)
+        XCTAssertGreaterThan(editor.frame.height, initialSize.height)
+
+        // 提交后生成的新标注使用最新样式。
+        view.endTextEditing(commit: true)
+        let added = try XCTUnwrap(session.document.items.first as? TextAnnotation)
+        XCTAssertEqual(added.style.color, .green)
+        XCTAssertEqual(added.style.level, 2)
+        XCTAssertEqual(added.text, "Hello\nWorld")
+    }
+
+    @MainActor
+    func testSelectedCommittedTextUpdatesColorAndLevel() throws {
+        let (session, defaults, name) = try makeSession()
+        defer { defaults.removePersistentDomain(forName: name) }
+        dragSelection(on: session, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 600, y: 400))
+        session.finishText("Sample\nText", at: CGPoint(x: 150, y: 150), style: AnnotationStyle(color: .red, level: 0))
+        let original = try XCTUnwrap(session.document.items.first as? TextAnnotation)
+
+        // 未选工具状态下点击已提交文字标注选中，再切换颜色和字号。
+        session.selectTool(nil)
+        session.mouseDown(screen: 0, point: CGPoint(x: 160, y: 160), clickCount: 1)
+        session.mouseUp(screen: 0, point: CGPoint(x: 160, y: 160))
+        XCTAssertEqual(session.selectedID, original.id)
+
+        session.setColor(.white)
+        session.setLevel(2)
+
+        let updated = try XCTUnwrap(session.document.items.first as? TextAnnotation)
+        XCTAssertEqual(updated.id, original.id)
+        XCTAssertEqual(updated.style.color, .white)
+        XCTAssertEqual(updated.style.level, 2)
+        XCTAssertGreaterThan(updated.bounds.height, original.bounds.height)
+        XCTAssertGreaterThan(updated.bounds.width, original.bounds.width)
+    }
+
     func testTopmostHitPrefersLastDrawn() {
         var doc = AnnotationDocument()
         let bottom = MosaicAnnotation(style: AnnotationStyle(), rect: CGRect(x: 0, y: 0, width: 100, height: 100))
