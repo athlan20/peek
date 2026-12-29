@@ -305,23 +305,60 @@ struct TextAnnotation: Annotation {
     var origin: CGPoint
     var text: String
 
-    private var attributes: [NSAttributedString.Key: Any] {
+    static let drawingOptions: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+
+    static func font(for fontSize: CGFloat) -> NSFont {
+        NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+    }
+
+    static func lineHeight(for fontSize: CGFloat) -> CGFloat {
+        NSLayoutManager().defaultLineHeight(for: font(for: fontSize))
+    }
+
+    /// 固定行高以确保中英文混排时 `NSTextView` 与 `NSString.draw` 的行高、基线完全一致。
+    static func paragraphStyle(for fontSize: CGFloat) -> NSParagraphStyle {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .left
+        let lh = lineHeight(for: fontSize)
+        paragraph.minimumLineHeight = lh
+        paragraph.maximumLineHeight = lh
+        return paragraph
+    }
+
+    static func textAttributes(fontSize: CGFloat, color: NSColor) -> [NSAttributedString.Key: Any] {
         [
-            .font: NSFont.systemFont(ofSize: style.fontSize, weight: .semibold),
-            .foregroundColor: style.color.nsColor,
+            .font: font(for: fontSize),
+            .paragraphStyle: paragraphStyle(for: fontSize),
+            .foregroundColor: color,
         ]
     }
 
+    static func measureSize(of text: String, fontSize: CGFloat) -> CGSize {
+        let attrs = textAttributes(fontSize: fontSize, color: .white)
+        let maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        let rect = (text as NSString).boundingRect(with: maxSize, options: drawingOptions, attributes: attrs)
+        // 尾随换行（如 "\r" 或极端情况）确保高度不少于按换行数计算的理论行高。
+        let newlineCount = text.reduce(into: 0) { count, ch in
+            if ch.isNewline { count += 1 }
+        }
+        let minHeight = CGFloat(newlineCount + 1) * lineHeight(for: fontSize)
+        return CGSize(width: ceil(rect.width), height: ceil(max(rect.height, minHeight)))
+    }
+
+    private var attributes: [NSAttributedString.Key: Any] {
+        Self.textAttributes(fontSize: style.fontSize, color: style.color.nsColor)
+    }
+
     var bounds: CGRect {
-        let size = (text as NSString).size(withAttributes: attributes)
-        return CGRect(origin: origin, size: CGSize(width: ceil(size.width), height: ceil(size.height)))
+        let size = Self.measureSize(of: text, fontSize: style.fontSize)
+        return CGRect(origin: origin, size: size)
     }
 
     func draw(in ctx: CGContext, base: AnnotationBase) {
         ctx.saveGState()
         let previous = NSGraphicsContext.current
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
-        (text as NSString).draw(at: origin, withAttributes: attributes)
+        (text as NSString).draw(with: bounds, options: Self.drawingOptions, attributes: attributes)
         NSGraphicsContext.current = previous
         ctx.restoreGState()
     }

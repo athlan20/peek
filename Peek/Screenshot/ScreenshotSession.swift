@@ -464,7 +464,7 @@ final class ScreenshotSession {
 
     /// 文字输入框确认。`viewPoint` 是输入框左上角在遮罩视图里的位置。
     func finishText(_ text: String, at viewPoint: CGPoint, style: AnnotationStyle) {
-        guard let sel = selection, !text.isEmpty else { return }
+        guard let sel = selection, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let origin = CGPoint(x: viewPoint.x - sel.minX, y: viewPoint.y - sel.minY)
         document.add(TextAnnotation(style: style, origin: origin, text: text))
         selectedID = nil

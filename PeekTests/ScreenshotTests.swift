@@ -246,6 +246,103 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(number.hitTest(CGPoint(x: 105, y: 100), tolerance: 6))
     }
 
+    // MARK: - 多行文字标注
+
+    func testMultilineTextBoundsGrowWithLinesAndMatchLongestLine() {
+        let style = AnnotationStyle(color: .red, level: 1)
+        let origin = CGPoint(x: 20, y: 30)
+        let oneLine = TextAnnotation(style: style, origin: origin, text: "Short")
+        let twoLines = TextAnnotation(style: style, origin: origin, text: "Short\nMuch longer second line")
+        let trailingNewline = TextAnnotation(style: style, origin: origin, text: "Short\n")
+        let doubleTrailingNewline = TextAnnotation(style: style, origin: origin, text: "Short\n\n")
+        let longestOnly = TextAnnotation(style: style, origin: origin, text: "Much longer second line")
+
+        XCTAssertEqual(oneLine.bounds.origin, origin)
+        XCTAssertEqual(twoLines.bounds.width, longestOnly.bounds.width, accuracy: 0.01)
+        XCTAssertEqual(twoLines.bounds.height, oneLine.bounds.height * 2, accuracy: 1)
+        // 尾随空行高度不能被截断。
+        XCTAssertEqual(trailingNewline.bounds.height, oneLine.bounds.height * 2, accuracy: 1)
+        XCTAssertEqual(trailingNewline.bounds.width, oneLine.bounds.width, accuracy: 0.01)
+        XCTAssertEqual(doubleTrailingNewline.bounds.height, oneLine.bounds.height * 3, accuracy: 1)
+
+        // 中英文混排也应与固定行高一致。
+        let cjk = TextAnnotation(style: style, origin: origin, text: "你好\n世界")
+        XCTAssertEqual(cjk.bounds.height, oneLine.bounds.height * 2, accuracy: 1)
+    }
+
+    func testMultilineTextHitTestTranslateAndRestyle() {
+        let baseStyle = AnnotationStyle(color: .red, level: 0)
+        let text = TextAnnotation(style: baseStyle, origin: CGPoint(x: 10, y: 20), text: "Line 1\nLine 2\nLine 3")
+        let b = text.bounds
+
+        // 首行、末行均命中；包围盒外不命中。
+        XCTAssertTrue(text.hitTest(CGPoint(x: b.minX + 5, y: b.minY + 4), tolerance: 4))
+        XCTAssertTrue(text.hitTest(CGPoint(x: b.midX, y: b.maxY - 4), tolerance: 4))
+        XCTAssertFalse(text.hitTest(CGPoint(x: b.midX, y: b.maxY + 20), tolerance: 4))
+
+        // 平移。
+        let moved = text.translated(by: CGVector(dx: 30, dy: 40))
+        XCTAssertEqual(moved.bounds.origin, CGPoint(x: 40, y: 60))
+        XCTAssertEqual(moved.bounds.size, b.size)
+        XCTAssertTrue(moved.hitTest(CGPoint(x: 45, y: 64), tolerance: 4))
+        XCTAssertFalse(moved.hitTest(CGPoint(x: 15, y: 24), tolerance: 4))
+
+        // 改颜色与字号。
+        let largerStyle = AnnotationStyle(color: .green, level: 2)
+        let restyled = text.restyled(largerStyle)
+        XCTAssertEqual(restyled.style.color, .green)
+        XCTAssertEqual(restyled.style.level, 2)
+        XCTAssertGreaterThan(restyled.bounds.width, b.width)
+        XCTAssertGreaterThan(restyled.bounds.height, b.height)
+    }
+
+    @MainActor
+    func testFinishTextIgnoresWhitespaceOnlyAndPreservesInteriorNewlines() throws {
+        let (session, defaults, name) = try makeSession()
+        defer { defaults.removePersistentDomain(forName: name) }
+        dragSelection(on: session, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 500, y: 400))
+        let style = AnnotationStyle(color: .red, level: 1)
+
+        session.finishText("", at: CGPoint(x: 120, y: 120), style: style)
+        session.finishText("   \t  ", at: CGPoint(x: 120, y: 120), style: style)
+        session.finishText("\n\n", at: CGPoint(x: 120, y: 120), style: style)
+        session.finishText("  \n \t\n ", at: CGPoint(x: 120, y: 120), style: style)
+        XCTAssertTrue(session.document.items.isEmpty)
+
+        let multiline = "  indented\n\nline 3"
+        session.finishText(multiline, at: CGPoint(x: 120, y: 130), style: style)
+        XCTAssertEqual(session.document.items.count, 1)
+        let added = try XCTUnwrap(session.document.items.first as? TextAnnotation)
+        XCTAssertEqual(added.text, multiline)
+        XCTAssertEqual(added.origin, CGPoint(x: 20, y: 30))
+    }
+
+    func testRenderMultilineTextDrawsOnMultipleLines() throws {
+        let base = AnnotationBase(image: solidImage(width: 240, height: 160, gray: 255), scale: 2)
+        let style = AnnotationStyle(color: .red, level: 1)
+        let item = TextAnnotation(style: style, origin: CGPoint(x: 10, y: 10), text: "MMMM\n\nMMMM")
+        let out = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: [item]))
+        XCTAssertEqual(out.width, 240)
+        XCTAssertEqual(out.height, 160)
+
+        let lineHeight = TextAnnotation.lineHeight(for: style.fontSize)
+        func hasRedPixel(inLogicalY range: Range<Int>) -> Bool {
+            for ly in range {
+                let py = ly * 2
+                guard py >= 0 && py < out.height else { continue }
+                for px in 20..<220 {
+                    let p = pixel(out, x: px, y: py)
+                    if p.r > 200 && p.g < 120 { return true }
+                }
+            }
+            return false
+        }
+        // 第一行和第三行有红色像素，中间空行没有红色像素。
+        XCTAssertTrue(hasRedPixel(inLogicalY: 10..<(10 + Int(lineHeight))))
+        XCTAssertFalse(hasRedPixel(inLogicalY: (10 + Int(lineHeight) + 2)..<(10 + Int(lineHeight * 2) - 2)))
+        XCTAssertTrue(hasRedPixel(inLogicalY: (10 + Int(lineHeight * 2))..<(10 + Int(lineHeight * 3))))
+    }
+
     func testTopmostHitPrefersLastDrawn() {
         var doc = AnnotationDocument()
         let bottom = MosaicAnnotation(style: AnnotationStyle(), rect: CGRect(x: 0, y: 0, width: 100, height: 100))
