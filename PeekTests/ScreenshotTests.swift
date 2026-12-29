@@ -343,6 +343,42 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(hasRedPixel(inLogicalY: (10 + Int(lineHeight * 2))..<(10 + Int(lineHeight * 3))))
     }
 
+    func testTextEditorBorderHitZoneSeparatesBorderFromTextAndOutside() {
+        let editor = CGRect(x: 100, y: 100, width: 120, height: 46)
+        // 默认 outset = 3 -> 虚线框在 (97, 97, 126, 52)；halfWidth = 4 -> 外扩到 (93, 93, 134, 60)，内缩到 (101, 101, 118, 44)。
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 97, y: 120), editorFrame: editor))   // 左虚线
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 97), editorFrame: editor))  // 上虚线
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 223, y: 120), editorFrame: editor)) // 右虚线
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 149), editorFrame: editor)) // 下虚线
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 94, y: 94), editorFrame: editor))   // 左上外侧热区
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 100, y: 120), editorFrame: editor)) // 框边内侧 1pt
+
+        // 内部文本编辑区不命中边框热区。
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 123), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 105, y: 105), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 215, y: 140), editorFrame: editor))
+
+        // 虚线框外侧远离热区的点不命中边框热区（点击应提交）。
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 80, y: 120), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 80), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 240, y: 120), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 165), editorFrame: editor))
+    }
+
+    func testMoveTextEditorClampsWithinContainerMargin() {
+        let container = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let editor = CGRect(x: 100, y: 80, width: 100, height: 40)
+
+        let moved = ScreenshotGeometry.moveTextEditor(editor, by: CGVector(dx: 25, dy: -30), within: container, margin: 4)
+        XCTAssertEqual(moved, CGRect(x: 125, y: 50, width: 100, height: 40))
+
+        let clampedTopLeft = ScreenshotGeometry.moveTextEditor(editor, by: CGVector(dx: -500, dy: -500), within: container, margin: 4)
+        XCTAssertEqual(clampedTopLeft, CGRect(x: 4, y: 4, width: 100, height: 40))
+
+        let clampedBottomRight = ScreenshotGeometry.moveTextEditor(editor, by: CGVector(dx: 500, dy: 500), within: container, margin: 4)
+        XCTAssertEqual(clampedBottomRight, CGRect(x: 296, y: 256, width: 100, height: 40))
+    }
+
     func testTopmostHitPrefersLastDrawn() {
         var doc = AnnotationDocument()
         let bottom = MosaicAnnotation(style: AnnotationStyle(), rect: CGRect(x: 0, y: 0, width: 100, height: 100))

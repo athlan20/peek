@@ -102,6 +102,37 @@ enum ScreenshotGeometry {
         return r
     }
 
+    /// 编辑态文字框虚线边框外扩量（点）。
+    static let textEditorBorderOutset: CGFloat = 3
+    /// 编辑态文字框虚线边框拖拽热区半宽（点，沿虚线边框内外各扩展）。
+    static let textEditorBorderHitHalfWidth: CGFloat = 4
+
+    /// 点是否落在文字输入框虚线边框的拖拽热区（环形区域）内。
+    /// 边框路径为 `editorFrame.insetBy(dx: -borderOutset, dy: -borderOutset)`；
+    /// 内部文本区返回 `false`（留给光标定位和划选），外侧远离边框区返回 `false`（点击提交）。
+    static func isOnTextEditorBorder(
+        _ point: CGPoint,
+        editorFrame: CGRect,
+        borderOutset: CGFloat = textEditorBorderOutset,
+        halfWidth: CGFloat = textEditorBorderHitHalfWidth
+    ) -> Bool {
+        let borderRect = editorFrame.insetBy(dx: -borderOutset, dy: -borderOutset)
+        let outer = borderRect.insetBy(dx: -halfWidth, dy: -halfWidth)
+        guard outer.contains(point) else { return false }
+        let inner = borderRect.insetBy(dx: halfWidth, dy: halfWidth)
+        if inner.width > 0 && inner.height > 0 && inner.contains(point) { return false }
+        return true
+    }
+
+    /// 拖动编辑态文字输入框后的新位置，夹在 `container` 内（留出 `margin` 边距避免虚线边框被裁掉）。
+    static func moveTextEditor(
+        _ frame: CGRect, by delta: CGVector, within container: CGRect, margin: CGFloat = 4
+    ) -> CGRect {
+        let usable = container.insetBy(dx: margin, dy: margin)
+        guard usable.width >= 0, usable.height >= 0 else { return frame }
+        return move(frame, by: delta, within: usable)
+    }
+
     /// 工具栏位置：选区下方右对齐；下面放不下放上方；都放不下放选区内底部。始终限制在 `bounds` 内。
     static func toolbarOrigin(selection: CGRect, size: CGSize, in bounds: CGRect, gap: CGFloat = 8) -> CGPoint {
         var y = selection.maxY + gap

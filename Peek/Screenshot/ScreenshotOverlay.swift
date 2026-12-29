@@ -66,6 +66,30 @@ private final class AnnotationTextView: NSTextView {
         }
         onCancel?()
     }
+
+    override func resetCursorRects() {
+        guard let superview else { return }
+        let borderRect = frame.insetBy(
+            dx: -ScreenshotGeometry.textEditorBorderOutset,
+            dy: -ScreenshotGeometry.textEditorBorderOutset)
+        let innerInSuperview = borderRect.insetBy(
+            dx: ScreenshotGeometry.textEditorBorderHitHalfWidth,
+            dy: ScreenshotGeometry.textEditorBorderHitHalfWidth)
+        let inner = convert(innerInSuperview, from: superview).intersection(bounds)
+        if !inner.isNull, !inner.isEmpty {
+            addCursorRect(inner, cursor: .iBeam)
+        }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard let superview else { super.cursorUpdate(with: event); return }
+        let p = superview.convert(event.locationInWindow, from: nil)
+        if ScreenshotGeometry.isOnTextEditorBorder(p, editorFrame: frame) {
+            NSCursor.openHand.set()
+        } else {
+            NSCursor.iBeam.set()
+        }
+    }
 }
 
 /// 遮罩视图：背景是冻结快照（图层内容），上面叠一层透明视图画压暗、选框、标注，再叠工具栏和文字输入框。
@@ -82,6 +106,9 @@ final class OverlayView: NSView, NSTextViewDelegate {
     private var textEditor: AnnotationTextView?
     private let textBorderLayer = CAShapeLayer()
     private var textStyle = AnnotationStyle()
+    private var isDraggingTextEditor = false
+    private var textDragStartPoint: CGPoint = .zero
+    private var textDragStartOrigin: CGPoint = .zero
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -230,11 +257,51 @@ final class OverlayView: NSView, NSTextViewDelegate {
             || (!mosaicMenuHost.isHidden && mosaicMenuHost.frame.contains(point))
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = superview.map { convert(point, from: $0) } ?? point
+        if !isOnToolbar(local),
+           let editor = textEditor,
+           ScreenshotGeometry.isOnTextEditorBorder(local, editorFrame: editor.frame) {
+            return self
+        }
+        return super.hitTest(point)
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard let editor = textEditor else { return }
+        let outset = ScreenshotGeometry.textEditorBorderOutset
+        let half = ScreenshotGeometry.textEditorBorderHitHalfWidth
+        let border = editor.frame.insetBy(dx: -outset, dy: -outset)
+        let outer = border.insetBy(dx: -half, dy: -half)
+        let inner = border.insetBy(dx: half, dy: half)
+        let strips = [
+            CGRect(x: outer.minX, y: outer.minY, width: outer.width, height: max(0, inner.minY - outer.minY)),
+            CGRect(x: outer.minX, y: inner.maxY, width: outer.width, height: max(0, outer.maxY - inner.maxY)),
+            CGRect(x: outer.minX, y: inner.minY, width: max(0, inner.minX - outer.minX), height: max(0, inner.height)),
+            CGRect(x: inner.maxX, y: inner.minY, width: max(0, outer.maxX - inner.maxX), height: max(0, inner.height)),
+        ]
+        for strip in strips where strip.width > 0 && strip.height > 0 {
+            addCursorRect(strip, cursor: .openHand)
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         clickOnToolbar = isOnToolbar(p)
-        guard !clickOnToolbar else { return }
+        guard !clickOnToolbar else {
+            window?.makeFirstResponder(self)
+            return
+        }
+        if let editor = textEditor,
+           ScreenshotGeometry.isOnTextEditorBorder(p, editorFrame: editor.frame) {
+            isDraggingTextEditor = true
+            textDragStartPoint = p
+            textDragStartOrigin = editor.frame.origin
+            NSCursor.closedHand.set()
+            return
+        }
+        window?.makeFirstResponder(self)
         // 下拉菜单展开时，点菜单外任意位置先收起菜单，不误触选区重置或绘制。
         if session?.editor.isMosaicMenuOpen == true {
             clickOnToolbar = true
@@ -247,6 +314,16 @@ final class OverlayView: NSView, NSTextViewDelegate {
     override func mouseDragged(with event: NSEvent) {
         guard !clickOnToolbar else { return }
         let p = convert(event.locationInWindow, from: nil)
+        if isDraggingTextEditor, let editor = textEditor {
+            let delta = CGVector(dx: p.x - textDragStartPoint.x, dy: p.y - textDragStartPoint.y)
+            let initialFrame = CGRect(origin: textDragStartOrigin, size: editor.frame.size)
+            let moved = ScreenshotGeometry.moveTextEditor(
+                initialFrame, by: delta, within: bounds, margin: Self.textEditorMargin)
+            editor.frame.origin = moved.origin
+            updateTextBorderPath(for: editor)
+            NSCursor.closedHand.set()
+            return
+        }
         session?.mouseDragged(screen: index, point: p)
         updateCursor(at: p)
     }
@@ -254,6 +331,17 @@ final class OverlayView: NSView, NSTextViewDelegate {
     override func mouseUp(with event: NSEvent) {
         if clickOnToolbar {
             clickOnToolbar = false
+            return
+        }
+        if isDraggingTextEditor {
+            isDraggingTextEditor = false
+            let p = convert(event.locationInWindow, from: nil)
+            if let editor = textEditor {
+                window?.makeFirstResponder(editor)
+                window?.invalidateCursorRects(for: editor)
+            }
+            window?.invalidateCursorRects(for: self)
+            updateCursor(at: p)
             return
         }
         session?.mouseUp(screen: index, point: convert(event.locationInWindow, from: nil))
@@ -273,6 +361,20 @@ final class OverlayView: NSView, NSTextViewDelegate {
 
     private func updateCursor(at point: CGPoint?) {
         guard let session, let point else { return }
+        if isDraggingTextEditor {
+            NSCursor.closedHand.set()
+            return
+        }
+        if let editor = textEditor {
+            if ScreenshotGeometry.isOnTextEditorBorder(point, editorFrame: editor.frame) {
+                NSCursor.openHand.set()
+                return
+            }
+            if editor.frame.contains(point) {
+                NSCursor.iBeam.set()
+                return
+            }
+        }
         guard let sel = session.selection, session.selectionScreen == index, session.isEditing else {
             NSCursor.crosshair.set()
             return
@@ -353,6 +455,7 @@ final class OverlayView: NSView, NSTextViewDelegate {
     func endTextEditing(commit: Bool) {
         guard let editor = textEditor else { return }
         textEditor = nil
+        isDraggingTextEditor = false
         textBorderLayer.isHidden = true
         let text = editor.string
         let origin = editor.frame.origin
@@ -360,6 +463,7 @@ final class OverlayView: NSView, NSTextViewDelegate {
         editor.onCommit = nil
         editor.onCancel = nil
         editor.removeFromSuperview()
+        window?.invalidateCursorRects(for: self)
         window?.makeFirstResponder(self)
         if commit, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             session?.finishText(text, at: origin, style: textStyle)
@@ -377,6 +481,15 @@ final class OverlayView: NSView, NSTextViewDelegate {
         CATransaction.commit()
     }
 
+    private func updateTextBorderPath(for editor: AnnotationTextView) {
+        let outset = ScreenshotGeometry.textEditorBorderOutset
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        textBorderLayer.isHidden = false
+        textBorderLayer.path = CGPath(rect: editor.frame.insetBy(dx: -outset, dy: -outset), transform: nil)
+        CATransaction.commit()
+    }
+
     private func updateTextEditorLayout() {
         guard let editor = textEditor else { return }
         let lineHeight = TextAnnotation.lineHeight(for: textStyle.fontSize)
@@ -389,11 +502,9 @@ final class OverlayView: NSView, NSTextViewDelegate {
         let height = min(max(lineHeight, measured.height), maxHeight)
         editor.frame.size = CGSize(width: width, height: height)
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        textBorderLayer.isHidden = false
-        textBorderLayer.path = CGPath(rect: editor.frame.insetBy(dx: -3, dy: -3), transform: nil)
-        CATransaction.commit()
+        updateTextBorderPath(for: editor)
+        window?.invalidateCursorRects(for: editor)
+        window?.invalidateCursorRects(for: self)
     }
 
     func textDidChange(_ notification: Notification) {
