@@ -197,6 +197,56 @@ struct SettingsView: View {
                         }
                     }
 
+                    if menuBarMetricManager.metric == .network {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Rate indicators")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(PanelPalette.textPrimary)
+                                Text("Prefix for upload and download speeds")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(PanelPalette.textMuted)
+                            }
+                            Spacer()
+                            HStack(spacing: 3) {
+                                ForEach(MenuBarNetworkIndicator.allCases) { option in
+                                    let active = menuBarMetricManager.networkIndicator == option
+                                    Button {
+                                        withAnimation(.easeOut(duration: 0.15)) {
+                                            menuBarMetricManager.setNetworkIndicator(option)
+                                        }
+                                    } label: {
+                                        Text(option.titleKey)
+                                            .font(.system(size: 11, weight: active ? .semibold : .medium))
+                                            .foregroundStyle(active ? PanelPalette.textPrimary : PanelPalette.textSecondary)
+                                            .padding(.horizontal, 10)
+                                            .frame(height: 22)
+                                            .background {
+                                                if active {
+                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                        .fill(PanelPalette.networkAccent.opacity(0.24))
+                                                        .overlay {
+                                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                                .strokeBorder(PanelPalette.networkAccent.opacity(0.55), lineWidth: 1)
+                                                        }
+                                                }
+                                            }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(3)
+                            .background {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(PanelPalette.segmentedTrack)
+                            }
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(PanelPalette.pillBorder, lineWidth: 1)
+                            }
+                        }
+                    }
+
                     Toggle(isOn: menuBarShowIconBinding) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Show menu bar icon")
