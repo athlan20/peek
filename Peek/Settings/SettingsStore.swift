@@ -10,6 +10,7 @@ import Foundation
 /// - `app.appearance`：界面外观（`system` / `light` / `dark`），默认跟随系统。
 /// - `app.menuBarMetric`：菜单栏显示指标（`cpu` / `memory` / `network` / `temperature` / `none`），默认 `cpu`。
 /// - `app.menuBarShowIcon`：菜单栏是否显示 Bento 图标，默认 `true`。
+/// - `app.menuBarNetworkIndicator`：菜单栏网速上下行标识（`arrows` / `dots` / `none`），默认 `arrows`。
 ///
 /// - `modules.<id>.enabled`：功能模块开关，缺省关闭（旧数据没有这个键，所以全部关闭）。
 /// - `screenshot.hotkey.keyCode` / `screenshot.hotkey.modifiers`：截图快捷键，缺省 ⌘⇧2。
@@ -30,6 +31,7 @@ struct SettingsStore {
     static let appAppearanceKey = "app.appearance"
     static let menuBarMetricKey = "app.menuBarMetric"
     static let menuBarShowIconKey = "app.menuBarShowIcon"
+    static let menuBarNetworkIndicatorKey = "app.menuBarNetworkIndicator"
     static let screenshotHotKeyCodeKey = "screenshot.hotkey.keyCode"
     static let screenshotHotKeyModifiersKey = "screenshot.hotkey.modifiers"
     static let screenshotSaveDirectoryKey = "screenshot.saveDirectory"
@@ -184,6 +186,23 @@ struct SettingsStore {
         get { Self.menuBarShowIcon(from: defaults) }
         nonmutating set {
             defaults.set(newValue, forKey: Self.menuBarShowIconKey)
+        }
+    }
+
+    // MARK: - 菜单栏网速上下行标识
+
+    /// 没有或不是有效值（兼容旧数据）时回退到箭头。
+    nonisolated static func menuBarNetworkIndicator(from defaults: UserDefaults) -> MenuBarNetworkIndicator {
+        guard let raw = defaults.string(forKey: menuBarNetworkIndicatorKey),
+              let indicator = MenuBarNetworkIndicator(rawValue: raw)
+        else { return .arrows }
+        return indicator
+    }
+
+    var menuBarNetworkIndicator: MenuBarNetworkIndicator {
+        get { Self.menuBarNetworkIndicator(from: defaults) }
+        nonmutating set {
+            defaults.set(newValue.rawValue, forKey: Self.menuBarNetworkIndicatorKey)
         }
     }
 

@@ -115,7 +115,28 @@ enum MenuBarDisplayValue: Hashable, Sendable {
     }
 }
 
-/// 全局菜单栏显示指标与图标开关状态：驱动菜单栏标签与设置窗口实时同步。
+/// 菜单栏网络速率的上下行标识样式。
+enum MenuBarNetworkIndicator: String, CaseIterable, Identifiable, Sendable {
+    /// 上下箭头（默认）：`↑` / `↓` 单色模板图。
+    case arrows
+    /// 彩色圆点：上行橙色、下行绿色（非模板图，文字与图标跟随系统菜单栏外观）。
+    case dots
+    /// 无标识：仅显示双行速率数字，最紧凑。
+    case none
+
+    var id: String { rawValue }
+
+    /// 本地化显示名称。
+    var titleKey: LocalizedStringKey {
+        switch self {
+        case .arrows: "settings.menubar.networkIndicator.arrows"
+        case .dots: "settings.menubar.networkIndicator.dots"
+        case .none: "settings.menubar.networkIndicator.none"
+        }
+    }
+}
+
+/// 全局菜单栏显示指标、图标开关与网速标识状态：驱动菜单栏标签与设置窗口实时同步。
 @MainActor
 @Observable
 final class MenuBarMetricManager {
@@ -125,11 +146,13 @@ final class MenuBarMetricManager {
 
     private(set) var metric: MenuBarMetric
     private(set) var showIcon: Bool
+    private(set) var networkIndicator: MenuBarNetworkIndicator
 
     init(store: SettingsStore = SettingsStore()) {
         self.store = store
         self.metric = store.menuBarMetric
         self.showIcon = store.menuBarShowIcon
+        self.networkIndicator = store.menuBarNetworkIndicator
     }
 
     func setMetric(_ newMetric: MenuBarMetric) {
@@ -143,5 +166,11 @@ final class MenuBarMetricManager {
         guard showIcon != newValue else { return }
         store.menuBarShowIcon = newValue
         showIcon = store.menuBarShowIcon
+    }
+
+    func setNetworkIndicator(_ newValue: MenuBarNetworkIndicator) {
+        guard networkIndicator != newValue else { return }
+        store.menuBarNetworkIndicator = newValue
+        networkIndicator = store.menuBarNetworkIndicator
     }
 }

@@ -48,25 +48,36 @@ private struct MenuBarLabel: View {
 
     var body: some View {
         let value = monitor.menuBarValue
-        Image(nsImage: MenuBarStatusImage.render(value: value, showIcon: menuBarMetricManager.showIcon))
-            .accessibilityLabel(value.accessibilityValue.map { Text("Peek \($0)") } ?? Text("Peek"))
+        Image(nsImage: MenuBarStatusImage.render(
+            value: value,
+            showIcon: menuBarMetricManager.showIcon,
+            networkIndicator: menuBarMetricManager.networkIndicator
+        ))
+        .accessibilityLabel(value.accessibilityValue.map { Text("Peek \($0)") } ?? Text("Peek"))
     }
 }
 
-/// 菜单栏状态项的单张固定宽度模板图（可选左侧 15×15 Bento 图标，右侧固定宽度指标文字）：
-/// - 仅图标（`.none`）：无论是否关闭图标开关，始终显示 15×15 Bento 图标，避免菜单栏变成空白。
+/// 菜单栏状态项的单张固定宽度图像（可选左侧 15×15 Bento 图标，右侧固定宽度指标文字）：
+/// - 仅图标（`.none`）：无论是否关闭图标开关，始终显示 15×15 Bento 模板图标，避免菜单栏变成空白。
 /// - CPU / 内存 / 温度：按 2 位数（`99%` / `99°C`）定宽；偶发 3 位数自动微缩字号塞入同宽，零抖动。
-/// - 网络：双行紧凑堆叠（上行在上、下行在下，无箭头），按 `rateValueWidth` 固定宽度右对齐，零抖动。
+/// - 网络：双行紧凑堆叠（上行在上、下行在下），数字按 `rateValueWidth` 固定宽度右对齐，零抖动：
+///   - `arrows`：左侧绘制 `↑` / `↓` 箭头，`isTemplate = true`。
+///   - `dots`：左侧绘制上行橙色 / 下行绿色圆点，`isTemplate = false`（使用动态语义色并关闭图像缓存以适配浅色/深色菜单栏）。
+///   - `none`：纯数字紧凑样式，`isTemplate = true`。
 @MainActor
 enum MenuBarStatusImage {
     struct CacheKey: Hashable, Sendable {
         let value: MenuBarDisplayValue
         let showIcon: Bool
+        let networkIndicator: MenuBarNetworkIndicator
     }
 
     nonisolated static let height: CGFloat = 18
     nonisolated static let iconSize: CGFloat = 15
     nonisolated static let iconGap: CGFloat = 4
+    nonisolated static let arrowGap: CGFloat = 1
+    nonisolated static let dotSize: CGFloat = 4
+    nonisolated static let dotGap: CGFloat = 2.5
     private nonisolated static let baseFontSize: CGFloat = 12
 
     private nonisolated static func singleLineAttributes(fontSize: CGFloat = baseFontSize) -> [NSAttributedString.Key: Any] {
@@ -76,17 +87,31 @@ enum MenuBarStatusImage {
         ]
     }
 
-    private nonisolated static func stackedAttributes() -> [NSAttributedString.Key: Any] {
+    private nonisolated static func stackedAttributes(color: NSColor = .black) -> [NSAttributedString.Key: Any] {
         [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium),
-            .foregroundColor: NSColor.black,
+            .foregroundColor: color,
         ]
     }
 
     static let percentWidth: CGFloat = ceil(("99%" as NSString).size(withAttributes: singleLineAttributes()).width)
     static let tempWidth: CGFloat = ceil(("99°C" as NSString).size(withAttributes: singleLineAttributes()).width)
+    static let arrowWidth: CGFloat = max(
+        ceil(("↑" as NSString).size(withAttributes: stackedAttributes()).width),
+        ceil(("↓" as NSString).size(withAttributes: stackedAttributes()).width)
+    )
     static let rateValueWidth: CGFloat = ceil(("999K" as NSString).size(withAttributes: stackedAttributes()).width)
-    private static let networkWidth: CGFloat = rateValueWidth
+
+    static func networkWidth(for indicator: MenuBarNetworkIndicator) -> CGFloat {
+        switch indicator {
+        case .arrows:
+            return arrowWidth + arrowGap + rateValueWidth
+        case .dots:
+            return dotSize + dotGap + rateValueWidth
+        case .none:
+            return rateValueWidth
+        }
+    }
 
     private static let maxCacheEntries = 128
     private static var cache: [CacheKey: NSImage] = [:]
@@ -99,12 +124,23 @@ enum MenuBarStatusImage {
         return showIcon
     }
 
-    static func render(value: MenuBarDisplayValue, showIcon: Bool = true) -> NSImage {
+    static func render(
+        value: MenuBarDisplayValue,
+        showIcon: Bool = true,
+        networkIndicator: MenuBarNetworkIndicator = .arrows
+    ) -> NSImage {
         if case .none = value {
             return MenuBarBentoIcon.templateImage
         }
         let resolvedShowIcon = effectiveShowIcon(for: value, showIcon: showIcon)
-        let key = CacheKey(value: value, showIcon: resolvedShowIcon)
+        // 非网络指标统一归一化为 `.none`，避免切换网速标识时产生无意义的重复缓存项。
+        let resolvedIndicator: MenuBarNetworkIndicator
+        if case .network = value {
+            resolvedIndicator = networkIndicator
+        } else {
+            resolvedIndicator = .none
+        }
+        let key = CacheKey(value: value, showIcon: resolvedShowIcon, networkIndicator: resolvedIndicator)
         if let cached = cache[key] {
             return cached
         }
@@ -116,7 +152,7 @@ enum MenuBarStatusImage {
             let width = metric == .temperature ? tempWidth : percentWidth
             image = singleLine(text, textWidth: width, showIcon: resolvedShowIcon)
         case .network(let up, let down):
-            image = stackedNetwork(up: up, down: down, showIcon: resolvedShowIcon)
+            image = stackedNetwork(up: up, down: down, showIcon: resolvedShowIcon, indicator: resolvedIndicator)
         }
         if cache.count >= maxCacheEntries {
             cache.removeAll(keepingCapacity: true)
@@ -156,17 +192,39 @@ enum MenuBarStatusImage {
         return image
     }
 
-    private static func stackedNetwork(up: String, down: String, showIcon: Bool) -> NSImage {
-        let textWidth = networkWidth
+    private static func stackedNetwork(
+        up: String,
+        down: String,
+        showIcon: Bool,
+        indicator: MenuBarNetworkIndicator
+    ) -> NSImage {
+        let textWidth = networkWidth(for: indicator)
         let textOriginX = showIcon ? iconSize + iconGap : 0
         let totalWidth = textOriginX + textWidth
         let rowHeight = height / 2
+        let isDots = indicator == .dots
+        let minDigitsOffset: CGFloat
+        switch indicator {
+        case .arrows:
+            minDigitsOffset = arrowWidth + arrowGap
+        case .dots:
+            minDigitsOffset = dotSize + dotGap
+        case .none:
+            minDigitsOffset = 0
+        }
+
         let image = NSImage(size: NSSize(width: totalWidth, height: height), flipped: true) { _ in
+            // 彩色圆点模式不能作为模板图，使用动态语义色 labelColor 跟随当前 NSAppearance.currentDrawing()，
+            // 避免浅色/深色菜单栏或不同壁纸下文字与图标对比度不足。
+            let foregroundColor: NSColor = isDots ? .labelColor : .black
             if showIcon {
-                MenuBarBentoIcon.draw(in: NSRect(x: 0, y: (height - iconSize) / 2, width: iconSize, height: iconSize))
+                MenuBarBentoIcon.draw(
+                    in: NSRect(x: 0, y: (height - iconSize) / 2, width: iconSize, height: iconSize),
+                    fillColor: foregroundColor
+                )
             }
 
-            let attrs = stackedAttributes()
+            let attrs = stackedAttributes(color: foregroundColor)
             let upText = up as NSString
             let downText = down as NSString
 
@@ -174,18 +232,40 @@ enum MenuBarStatusImage {
             let topY = (rowHeight - textHeight) / 2
             let bottomY = rowHeight + (rowHeight - textHeight) / 2
 
+            switch indicator {
+            case .arrows:
+                ("↑" as NSString).draw(at: NSPoint(x: textOriginX, y: topY), withAttributes: attrs)
+                ("↓" as NSString).draw(at: NSPoint(x: textOriginX, y: bottomY), withAttributes: attrs)
+            case .dots:
+                let topDotY = (rowHeight - dotSize) / 2
+                let bottomDotY = rowHeight + (rowHeight - dotSize) / 2
+                NSColor.systemOrange.setFill()
+                NSBezierPath(ovalIn: NSRect(x: textOriginX, y: topDotY, width: dotSize, height: dotSize)).fill()
+                NSColor.systemGreen.setFill()
+                NSBezierPath(ovalIn: NSRect(x: textOriginX, y: bottomDotY, width: dotSize, height: dotSize)).fill()
+            case .none:
+                break
+            }
+
             let upWidth = upText.size(withAttributes: attrs).width
             upText.draw(
-                at: NSPoint(x: textOriginX + max(0, textWidth - upWidth), y: topY),
+                at: NSPoint(x: textOriginX + max(minDigitsOffset, textWidth - upWidth), y: topY),
                 withAttributes: attrs)
 
             let downWidth = downText.size(withAttributes: attrs).width
             downText.draw(
-                at: NSPoint(x: textOriginX + max(0, textWidth - downWidth), y: bottomY),
+                at: NSPoint(x: textOriginX + max(minDigitsOffset, textWidth - downWidth), y: bottomY),
                 withAttributes: attrs)
             return true
         }
-        image.isTemplate = true
+        if isDots {
+            image.isTemplate = false
+            // 禁用 NSImage 内部按尺寸缓存位图：菜单栏在浅色/深色外观或壁纸亮度切换时，
+            // drawingHandler 会以新的 NSAppearance.currentDrawing() 重新绘制，避免残留旧颜色。
+            image.cacheMode = .never
+        } else {
+            image.isTemplate = true
+        }
         return image
     }
 }
@@ -203,8 +283,8 @@ private enum MenuBarBentoIcon {
         return image
     }()
 
-    nonisolated static func draw(in bounds: NSRect) {
-        NSColor.black.setFill()
+    nonisolated static func draw(in bounds: NSRect, fillColor: NSColor = .black) {
+        fillColor.setFill()
         let radius: CGFloat = 1.6
         let gap: CGFloat = 1.6
         let marginX: CGFloat = 1.0
