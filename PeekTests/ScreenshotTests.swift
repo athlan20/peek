@@ -246,6 +246,213 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(number.hitTest(CGPoint(x: 105, y: 100), tolerance: 6))
     }
 
+    // MARK: - 多行文字标注
+
+    func testMultilineTextBoundsGrowWithLinesAndMatchLongestLine() {
+        let style = AnnotationStyle(color: .red, level: 1)
+        let origin = CGPoint(x: 20, y: 30)
+        let oneLine = TextAnnotation(style: style, origin: origin, text: "Short")
+        let twoLines = TextAnnotation(style: style, origin: origin, text: "Short\nMuch longer second line")
+        let trailingNewline = TextAnnotation(style: style, origin: origin, text: "Short\n")
+        let doubleTrailingNewline = TextAnnotation(style: style, origin: origin, text: "Short\n\n")
+        let longestOnly = TextAnnotation(style: style, origin: origin, text: "Much longer second line")
+
+        XCTAssertEqual(oneLine.bounds.origin, origin)
+        XCTAssertEqual(twoLines.bounds.width, longestOnly.bounds.width, accuracy: 0.01)
+        XCTAssertEqual(twoLines.bounds.height, oneLine.bounds.height * 2, accuracy: 1)
+        // 尾随空行高度不能被截断。
+        XCTAssertEqual(trailingNewline.bounds.height, oneLine.bounds.height * 2, accuracy: 1)
+        XCTAssertEqual(trailingNewline.bounds.width, oneLine.bounds.width, accuracy: 0.01)
+        XCTAssertEqual(doubleTrailingNewline.bounds.height, oneLine.bounds.height * 3, accuracy: 1)
+
+        // 中英文混排也应与固定行高一致。
+        let cjk = TextAnnotation(style: style, origin: origin, text: "你好\n世界")
+        XCTAssertEqual(cjk.bounds.height, oneLine.bounds.height * 2, accuracy: 1)
+    }
+
+    func testMultilineTextHitTestTranslateAndRestyle() {
+        let baseStyle = AnnotationStyle(color: .red, level: 0)
+        let text = TextAnnotation(style: baseStyle, origin: CGPoint(x: 10, y: 20), text: "Line 1\nLine 2\nLine 3")
+        let b = text.bounds
+
+        // 首行、末行均命中；包围盒外不命中。
+        XCTAssertTrue(text.hitTest(CGPoint(x: b.minX + 5, y: b.minY + 4), tolerance: 4))
+        XCTAssertTrue(text.hitTest(CGPoint(x: b.midX, y: b.maxY - 4), tolerance: 4))
+        XCTAssertFalse(text.hitTest(CGPoint(x: b.midX, y: b.maxY + 20), tolerance: 4))
+
+        // 平移。
+        let moved = text.translated(by: CGVector(dx: 30, dy: 40))
+        XCTAssertEqual(moved.bounds.origin, CGPoint(x: 40, y: 60))
+        XCTAssertEqual(moved.bounds.size, b.size)
+        XCTAssertTrue(moved.hitTest(CGPoint(x: 45, y: 64), tolerance: 4))
+        XCTAssertFalse(moved.hitTest(CGPoint(x: 15, y: 24), tolerance: 4))
+
+        // 改颜色与字号。
+        let largerStyle = AnnotationStyle(color: .green, level: 2)
+        let restyled = text.restyled(largerStyle)
+        XCTAssertEqual(restyled.style.color, .green)
+        XCTAssertEqual(restyled.style.level, 2)
+        XCTAssertGreaterThan(restyled.bounds.width, b.width)
+        XCTAssertGreaterThan(restyled.bounds.height, b.height)
+    }
+
+    @MainActor
+    func testFinishTextIgnoresWhitespaceOnlyAndPreservesInteriorNewlines() throws {
+        let (session, defaults, name) = try makeSession()
+        defer { defaults.removePersistentDomain(forName: name) }
+        dragSelection(on: session, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 500, y: 400))
+        let style = AnnotationStyle(color: .red, level: 1)
+
+        session.finishText("", at: CGPoint(x: 120, y: 120), style: style)
+        session.finishText("   \t  ", at: CGPoint(x: 120, y: 120), style: style)
+        session.finishText("\n\n", at: CGPoint(x: 120, y: 120), style: style)
+        session.finishText("  \n \t\n ", at: CGPoint(x: 120, y: 120), style: style)
+        XCTAssertTrue(session.document.items.isEmpty)
+
+        let multiline = "  indented\n\nline 3"
+        session.finishText(multiline, at: CGPoint(x: 120, y: 130), style: style)
+        XCTAssertEqual(session.document.items.count, 1)
+        let added = try XCTUnwrap(session.document.items.first as? TextAnnotation)
+        XCTAssertEqual(added.text, multiline)
+        XCTAssertEqual(added.origin, CGPoint(x: 20, y: 30))
+    }
+
+    func testRenderMultilineTextDrawsOnMultipleLines() throws {
+        let base = AnnotationBase(image: solidImage(width: 240, height: 160, gray: 255), scale: 2)
+        let style = AnnotationStyle(color: .red, level: 1)
+        let item = TextAnnotation(style: style, origin: CGPoint(x: 10, y: 10), text: "MMMM\n\nMMMM")
+        let out = try XCTUnwrap(ScreenshotRenderer.render(base: base, annotations: [item]))
+        XCTAssertEqual(out.width, 240)
+        XCTAssertEqual(out.height, 160)
+
+        let lineHeight = TextAnnotation.lineHeight(for: style.fontSize)
+        func hasRedPixel(inLogicalY range: Range<Int>) -> Bool {
+            for ly in range {
+                let py = ly * 2
+                guard py >= 0 && py < out.height else { continue }
+                for px in 20..<220 {
+                    let p = pixel(out, x: px, y: py)
+                    if p.r > 200 && p.g < 120 { return true }
+                }
+            }
+            return false
+        }
+        // 第一行和第三行有红色像素，中间空行没有红色像素。
+        XCTAssertTrue(hasRedPixel(inLogicalY: 10..<(10 + Int(lineHeight))))
+        XCTAssertFalse(hasRedPixel(inLogicalY: (10 + Int(lineHeight) + 2)..<(10 + Int(lineHeight * 2) - 2)))
+        XCTAssertTrue(hasRedPixel(inLogicalY: (10 + Int(lineHeight * 2))..<(10 + Int(lineHeight * 3))))
+    }
+
+    func testTextEditorBorderHitZoneSeparatesBorderFromTextAndOutside() {
+        let editor = CGRect(x: 100, y: 100, width: 120, height: 46)
+        // 默认 outset = 3 -> 虚线框在 (97, 97, 126, 52)；halfWidth = 4 -> 外扩到 (93, 93, 134, 60)，内缩到 (101, 101, 118, 44)。
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 97, y: 120), editorFrame: editor))   // 左虚线
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 97), editorFrame: editor))  // 上虚线
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 223, y: 120), editorFrame: editor)) // 右虚线
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 149), editorFrame: editor)) // 下虚线
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 94, y: 94), editorFrame: editor))   // 左上外侧热区
+        XCTAssertTrue(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 100, y: 120), editorFrame: editor)) // 框边内侧 1pt
+
+        // 内部文本编辑区不命中边框热区。
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 123), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 105, y: 105), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 215, y: 140), editorFrame: editor))
+
+        // 虚线框外侧远离热区的点不命中边框热区（点击应提交）。
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 80, y: 120), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 80), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 240, y: 120), editorFrame: editor))
+        XCTAssertFalse(ScreenshotGeometry.isOnTextEditorBorder(CGPoint(x: 160, y: 165), editorFrame: editor))
+    }
+
+    func testMoveTextEditorClampsWithinContainerMargin() {
+        let container = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let editor = CGRect(x: 100, y: 80, width: 100, height: 40)
+
+        let moved = ScreenshotGeometry.moveTextEditor(editor, by: CGVector(dx: 25, dy: -30), within: container, margin: 4)
+        XCTAssertEqual(moved, CGRect(x: 125, y: 50, width: 100, height: 40))
+
+        let clampedTopLeft = ScreenshotGeometry.moveTextEditor(editor, by: CGVector(dx: -500, dy: -500), within: container, margin: 4)
+        XCTAssertEqual(clampedTopLeft, CGRect(x: 4, y: 4, width: 100, height: 40))
+
+        let clampedBottomRight = ScreenshotGeometry.moveTextEditor(editor, by: CGVector(dx: 500, dy: 500), within: container, margin: 4)
+        XCTAssertEqual(clampedBottomRight, CGRect(x: 296, y: 256, width: 100, height: 40))
+    }
+
+    @MainActor
+    func testTextEditingUpdatesColorAndFontSizeLiveAndPreservesSelection() throws {
+        let (session, defaults, name) = try makeSession()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let snapshot = session.screens[0].snapshot
+        let actions = ScreenshotToolbarActions(
+            selectTool: { _ in }, setColor: { _ in }, setLevel: { _ in }, setMosaicMode: { _ in },
+            toggleMosaicMenu: {}, showTooltip: { _ in }, hideTooltip: { _ in },
+            undo: {}, redo: {}, cancel: {}, save: {}, copy: {}, pin: {}, scrollCapture: {}, recognizeText: {})
+        let view = OverlayView(session: session, index: 0, snapshot: snapshot, toolbarActions: actions)
+        view.frame = CGRect(origin: .zero, size: snapshot.bounds.size)
+
+        dragSelection(on: session, from: CGPoint(x: 50, y: 50), to: CGPoint(x: 600, y: 400))
+        view.beginTextEditing(at: CGPoint(x: 100, y: 100), style: AnnotationStyle(color: .red, level: 0))
+        let editor = try XCTUnwrap(view.textEditorForTesting)
+        editor.string = "Hello\nWorld"
+        let selectedRange = NSRange(location: 0, length: 5)
+        editor.selectedRange = selectedRange
+        view.textDidChange(Notification(name: NSText.didChangeNotification, object: editor))
+        let initialSize = editor.frame.size
+
+        // 编辑态切换颜色与字号：即时更新 typingAttributes、全文 textStorage、尺寸，且保留选区。
+        let updatedStyle = AnnotationStyle(color: .green, level: 2)
+        view.updateTextEditingStyle(updatedStyle)
+
+        XCTAssertEqual(editor.selectedRange, selectedRange)
+        XCTAssertEqual(editor.font?.pointSize, updatedStyle.fontSize)
+        XCTAssertEqual(editor.textColor, updatedStyle.color.nsColor)
+        XCTAssertEqual((editor.typingAttributes[.font] as? NSFont)?.pointSize, updatedStyle.fontSize)
+        XCTAssertEqual(editor.typingAttributes[.foregroundColor] as? NSColor, updatedStyle.color.nsColor)
+
+        let storage = try XCTUnwrap(editor.textStorage)
+        let firstCharAttrs = storage.attributes(at: 0, effectiveRange: nil)
+        let lastCharAttrs = storage.attributes(at: storage.length - 1, effectiveRange: nil)
+        XCTAssertEqual((firstCharAttrs[.font] as? NSFont)?.pointSize, updatedStyle.fontSize)
+        XCTAssertEqual(firstCharAttrs[.foregroundColor] as? NSColor, updatedStyle.color.nsColor)
+        XCTAssertEqual((lastCharAttrs[.font] as? NSFont)?.pointSize, updatedStyle.fontSize)
+        XCTAssertEqual(lastCharAttrs[.foregroundColor] as? NSColor, updatedStyle.color.nsColor)
+        XCTAssertGreaterThan(editor.frame.width, initialSize.width)
+        XCTAssertGreaterThan(editor.frame.height, initialSize.height)
+
+        // 提交后生成的新标注使用最新样式。
+        view.endTextEditing(commit: true)
+        let added = try XCTUnwrap(session.document.items.first as? TextAnnotation)
+        XCTAssertEqual(added.style.color, .green)
+        XCTAssertEqual(added.style.level, 2)
+        XCTAssertEqual(added.text, "Hello\nWorld")
+    }
+
+    @MainActor
+    func testSelectedCommittedTextUpdatesColorAndLevel() throws {
+        let (session, defaults, name) = try makeSession()
+        defer { defaults.removePersistentDomain(forName: name) }
+        dragSelection(on: session, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 600, y: 400))
+        session.finishText("Sample\nText", at: CGPoint(x: 150, y: 150), style: AnnotationStyle(color: .red, level: 0))
+        let original = try XCTUnwrap(session.document.items.first as? TextAnnotation)
+
+        // 未选工具状态下点击已提交文字标注选中，再切换颜色和字号。
+        session.selectTool(nil)
+        session.mouseDown(screen: 0, point: CGPoint(x: 160, y: 160), clickCount: 1)
+        session.mouseUp(screen: 0, point: CGPoint(x: 160, y: 160))
+        XCTAssertEqual(session.selectedID, original.id)
+
+        session.setColor(.white)
+        session.setLevel(2)
+
+        let updated = try XCTUnwrap(session.document.items.first as? TextAnnotation)
+        XCTAssertEqual(updated.id, original.id)
+        XCTAssertEqual(updated.style.color, .white)
+        XCTAssertEqual(updated.style.level, 2)
+        XCTAssertGreaterThan(updated.bounds.height, original.bounds.height)
+        XCTAssertGreaterThan(updated.bounds.width, original.bounds.width)
+    }
+
     func testTopmostHitPrefersLastDrawn() {
         var doc = AnnotationDocument()
         let bottom = MosaicAnnotation(style: AnnotationStyle(), rect: CGRect(x: 0, y: 0, width: 100, height: 100))

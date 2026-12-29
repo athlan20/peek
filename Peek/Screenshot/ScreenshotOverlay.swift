@@ -26,8 +26,74 @@ private final class PassthroughHostingView<Content: View>: NSHostingView<Content
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// 多行就地文字输入框：`Return` 换行（不破坏 IME 组合态），`⌘+Return` / `⌘+Enter` 提交，`Esc` 放弃本次输入。
+private final class AnnotationTextView: NSTextView {
+    var onCommit: (() -> Void)?
+    var onCancel: (() -> Void)?
+
+    private func isCommitKey(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 36 || event.keyCode == 76 else { return false }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        return flags.contains(.command) && !flags.contains(.option) && !flags.contains(.control)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isCommitKey(event) {
+            if hasMarkedText() { unmarkText() }
+            onCommit?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if isCommitKey(event) {
+            if hasMarkedText() { unmarkText() }
+            onCommit?()
+            return
+        }
+        if event.keyCode == 53, !hasMarkedText() {
+            onCancel?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        if hasMarkedText() {
+            super.cancelOperation(sender)
+            return
+        }
+        onCancel?()
+    }
+
+    override func resetCursorRects() {
+        guard let superview else { return }
+        let borderRect = frame.insetBy(
+            dx: -ScreenshotGeometry.textEditorBorderOutset,
+            dy: -ScreenshotGeometry.textEditorBorderOutset)
+        let innerInSuperview = borderRect.insetBy(
+            dx: ScreenshotGeometry.textEditorBorderHitHalfWidth,
+            dy: ScreenshotGeometry.textEditorBorderHitHalfWidth)
+        let inner = convert(innerInSuperview, from: superview).intersection(bounds)
+        if !inner.isNull, !inner.isEmpty {
+            addCursorRect(inner, cursor: .iBeam)
+        }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard let superview else { super.cursorUpdate(with: event); return }
+        let p = superview.convert(event.locationInWindow, from: nil)
+        if ScreenshotGeometry.isOnTextEditorBorder(p, editorFrame: frame) {
+            NSCursor.openHand.set()
+        } else {
+            NSCursor.iBeam.set()
+        }
+    }
+}
+
 /// 遮罩视图：背景是冻结快照（图层内容），上面叠一层透明视图画压暗、选框、标注，再叠工具栏和文字输入框。
-final class OverlayView: NSView, NSTextFieldDelegate {
+final class OverlayView: NSView, NSTextViewDelegate {
     private weak var session: ScreenshotSession?
     private let index: Int
     private let snapshot: ScreenSnapshot
@@ -37,8 +103,12 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     private let mosaicMenuHost: NSHostingView<AnyView>
     private let tooltipHost: PassthroughHostingView<AnyView>
     private var lastTooltipID: String?
-    private var textField: NSTextField?
+    private var textEditor: AnnotationTextView?
+    private let textBorderLayer = CAShapeLayer()
     private var textStyle = AnnotationStyle()
+    private var isDraggingTextEditor = false
+    private var textDragStartPoint: CGPoint = .zero
+    private var textDragStartOrigin: CGPoint = .zero
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -82,6 +152,12 @@ final class OverlayView: NSView, NSTextFieldDelegate {
         tooltipHost.isHidden = true
         tooltipHost.alphaValue = 0
         addSubview(tooltipHost)
+        textBorderLayer.isHidden = true
+        textBorderLayer.fillColor = nil
+        textBorderLayer.lineWidth = 1
+        textBorderLayer.lineDashPattern = [4, 3]
+        textBorderLayer.zPosition = 100
+        layer?.addSublayer(textBorderLayer)
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .inVisibleRect],
@@ -119,6 +195,10 @@ final class OverlayView: NSView, NSTextFieldDelegate {
             mosaicMenuHost.frame = CGRect(origin: menuOrigin, size: MosaicModeMenuView.size)
         }
         updateTooltip(show: show && !showMosaicMenu, tip: session.editor.tooltip)
+        if textEditor != nil {
+            updateTextEditingStyle(session.editor.style)
+            updateTextBorderColor()
+        }
         window?.invalidateCursorRects(for: self)
         updateCursor(at: window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) })
     }
@@ -180,11 +260,51 @@ final class OverlayView: NSView, NSTextFieldDelegate {
             || (!mosaicMenuHost.isHidden && mosaicMenuHost.frame.contains(point))
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = superview.map { convert(point, from: $0) } ?? point
+        if !isOnToolbar(local),
+           let editor = textEditor,
+           ScreenshotGeometry.isOnTextEditorBorder(local, editorFrame: editor.frame) {
+            return self
+        }
+        return super.hitTest(point)
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard let editor = textEditor else { return }
+        let outset = ScreenshotGeometry.textEditorBorderOutset
+        let half = ScreenshotGeometry.textEditorBorderHitHalfWidth
+        let border = editor.frame.insetBy(dx: -outset, dy: -outset)
+        let outer = border.insetBy(dx: -half, dy: -half)
+        let inner = border.insetBy(dx: half, dy: half)
+        let strips = [
+            CGRect(x: outer.minX, y: outer.minY, width: outer.width, height: max(0, inner.minY - outer.minY)),
+            CGRect(x: outer.minX, y: inner.maxY, width: outer.width, height: max(0, outer.maxY - inner.maxY)),
+            CGRect(x: outer.minX, y: inner.minY, width: max(0, inner.minX - outer.minX), height: max(0, inner.height)),
+            CGRect(x: inner.maxX, y: inner.minY, width: max(0, outer.maxX - inner.maxX), height: max(0, inner.height)),
+        ]
+        for strip in strips where strip.width > 0 && strip.height > 0 {
+            addCursorRect(strip, cursor: .openHand)
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         clickOnToolbar = isOnToolbar(p)
-        guard !clickOnToolbar else { return }
+        guard !clickOnToolbar else {
+            window?.makeFirstResponder(self)
+            return
+        }
+        if let editor = textEditor,
+           ScreenshotGeometry.isOnTextEditorBorder(p, editorFrame: editor.frame) {
+            isDraggingTextEditor = true
+            textDragStartPoint = p
+            textDragStartOrigin = editor.frame.origin
+            NSCursor.closedHand.set()
+            return
+        }
+        window?.makeFirstResponder(self)
         // 下拉菜单展开时，点菜单外任意位置先收起菜单，不误触选区重置或绘制。
         if session?.editor.isMosaicMenuOpen == true {
             clickOnToolbar = true
@@ -197,6 +317,16 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     override func mouseDragged(with event: NSEvent) {
         guard !clickOnToolbar else { return }
         let p = convert(event.locationInWindow, from: nil)
+        if isDraggingTextEditor, let editor = textEditor {
+            let delta = CGVector(dx: p.x - textDragStartPoint.x, dy: p.y - textDragStartPoint.y)
+            let initialFrame = CGRect(origin: textDragStartOrigin, size: editor.frame.size)
+            let moved = ScreenshotGeometry.moveTextEditor(
+                initialFrame, by: delta, within: bounds, margin: Self.textEditorMargin)
+            editor.frame.origin = moved.origin
+            updateTextBorderPath(for: editor)
+            NSCursor.closedHand.set()
+            return
+        }
         session?.mouseDragged(screen: index, point: p)
         updateCursor(at: p)
     }
@@ -204,6 +334,17 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     override func mouseUp(with event: NSEvent) {
         if clickOnToolbar {
             clickOnToolbar = false
+            return
+        }
+        if isDraggingTextEditor {
+            isDraggingTextEditor = false
+            let p = convert(event.locationInWindow, from: nil)
+            if let editor = textEditor {
+                window?.makeFirstResponder(editor)
+                window?.invalidateCursorRects(for: editor)
+            }
+            window?.invalidateCursorRects(for: self)
+            updateCursor(at: p)
             return
         }
         session?.mouseUp(screen: index, point: convert(event.locationInWindow, from: nil))
@@ -223,6 +364,20 @@ final class OverlayView: NSView, NSTextFieldDelegate {
 
     private func updateCursor(at point: CGPoint?) {
         guard let session, let point else { return }
+        if isDraggingTextEditor {
+            NSCursor.closedHand.set()
+            return
+        }
+        if let editor = textEditor {
+            if ScreenshotGeometry.isOnTextEditorBorder(point, editorFrame: editor.frame) {
+                NSCursor.openHand.set()
+                return
+            }
+            if editor.frame.contains(point) {
+                NSCursor.iBeam.set()
+                return
+            }
+        }
         guard let sel = session.selection, session.selectionScreen == index, session.isEditing else {
             NSCursor.crosshair.set()
             return
@@ -246,53 +401,151 @@ final class OverlayView: NSView, NSTextFieldDelegate {
 
     // MARK: - 文字输入
 
+    private static let textEditorMargin: CGFloat = 4
+    private static let textEditorMinWidth: CGFloat = 60
+    private static let textEditorCaretPadding: CGFloat = 12
+
     func beginTextEditing(at point: CGPoint, style: AnnotationStyle) {
         endTextEditing(commit: true)
-        let font = NSFont.systemFont(ofSize: style.fontSize, weight: .semibold)
-        let field = NSTextField(frame: CGRect(x: point.x, y: point.y, width: 160, height: ceil(font.boundingRectForFont.height)))
-        field.font = font
-        field.textColor = style.color.nsColor
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.usesSingleLineMode = true
-        field.cell?.isScrollable = true
-        field.delegate = self
-        addSubview(field)
-        textField = field
+        let font = TextAnnotation.font(for: style.fontSize)
+        let paragraphStyle = TextAnnotation.paragraphStyle(for: style.fontSize)
+        let attrs = TextAnnotation.textAttributes(fontSize: style.fontSize, color: style.color.nsColor)
+        let lineHeight = TextAnnotation.lineHeight(for: style.fontSize)
+
+        let margin = Self.textEditorMargin
+        let minWidth = Self.textEditorMinWidth
+        let maxOriginX = max(bounds.minX + margin, bounds.maxX - minWidth - margin)
+        let maxOriginY = max(bounds.minY + margin, bounds.maxY - lineHeight - margin)
+        let origin = CGPoint(
+            x: min(max(point.x, bounds.minX + margin), maxOriginX),
+            y: min(max(point.y, bounds.minY + margin), maxOriginY))
+
+        let editor = AnnotationTextView(frame: CGRect(origin: origin, size: CGSize(width: minWidth, height: lineHeight)))
+        editor.font = font
+        editor.defaultParagraphStyle = paragraphStyle
+        editor.typingAttributes = attrs
+        editor.textColor = style.color.nsColor
+        editor.insertionPointColor = style.color.nsColor
+        editor.drawsBackground = false
+        editor.isRichText = false
+        editor.importsGraphics = false
+        editor.allowsUndo = true
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.isHorizontallyResizable = false
+        editor.isVerticallyResizable = false
+        editor.textContainerInset = .zero
+        editor.textContainer?.lineFragmentPadding = 0
+        editor.textContainer?.widthTracksTextView = false
+        editor.textContainer?.heightTracksTextView = false
+        editor.textContainer?.containerSize = CGSize(
+            width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        editor.delegate = self
+        editor.onCommit = { [weak self] in self?.endTextEditing(commit: true) }
+        editor.onCancel = { [weak self] in self?.endTextEditing(commit: false) }
+
+        addSubview(editor)
+        textEditor = editor
         textStyle = style
-        window?.makeFirstResponder(field)
+        updateTextBorderColor()
+        updateTextEditorLayout()
+        window?.makeFirstResponder(editor)
     }
 
-    /// 结束文字输入。`commit` 为真且文字非空就交给会话生成标注。
+    /// 供单元测试检查编辑态输入框属性与尺寸。
+    var textEditorForTesting: NSTextView? { textEditor }
+
+    /// 编辑态下同步工具栏最新颜色与字号（不丢焦点、不提前提交，保留选区并兼容 IME 组合态）。
+    func updateTextEditingStyle(_ style: AnnotationStyle) {
+        guard let editor = textEditor else { return }
+        let needsVisualUpdate = textStyle.color != style.color || textStyle.level != style.level
+        textStyle = style
+        guard needsVisualUpdate else { return }
+
+        let font = TextAnnotation.font(for: style.fontSize)
+        let paragraphStyle = TextAnnotation.paragraphStyle(for: style.fontSize)
+        let attrs = TextAnnotation.textAttributes(fontSize: style.fontSize, color: style.color.nsColor)
+
+        editor.font = font
+        editor.defaultParagraphStyle = paragraphStyle
+        editor.textColor = style.color.nsColor
+        editor.insertionPointColor = style.color.nsColor
+        editor.typingAttributes = attrs
+
+        if let storage = editor.textStorage, storage.length > 0 {
+            let selection = editor.selectedRanges
+            let hasMarked = editor.hasMarkedText()
+            let fullRange = NSRange(location: 0, length: storage.length)
+            storage.beginEditing()
+            storage.addAttributes(attrs, range: fullRange)
+            storage.endEditing()
+            if !hasMarked { editor.selectedRanges = selection }
+        }
+
+        updateTextEditorLayout()
+        window?.makeFirstResponder(editor)
+    }
+
+    /// 结束文字输入。`commit` 为真且文字非全空白就交给会话生成标注。
     func endTextEditing(commit: Bool) {
-        guard let field = textField else { return }
-        textField = nil
-        let text = field.stringValue
-        // 输入框内文字相对输入框左边有 2 点的内边距，标注里补上，让位置和输入时一致。
-        let origin = CGPoint(x: field.frame.minX + 2, y: field.frame.minY)
-        field.delegate = nil
-        field.removeFromSuperview()
+        guard let editor = textEditor else { return }
+        textEditor = nil
+        isDraggingTextEditor = false
+        textBorderLayer.isHidden = true
+        let text = editor.string
+        let origin = editor.frame.origin
+        editor.delegate = nil
+        editor.onCommit = nil
+        editor.onCancel = nil
+        editor.removeFromSuperview()
+        window?.invalidateCursorRects(for: self)
         window?.makeFirstResponder(self)
-        if commit { session?.finishText(text, at: origin, style: textStyle) }
+        if commit, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            session?.finishText(text, at: origin, style: textStyle)
+        }
     }
 
-    func controlTextDidChange(_ obj: Notification) {
-        guard let field = textField else { return }
-        let width = (field.stringValue as NSString).size(withAttributes: [.font: field.font as Any]).width
-        field.frame.size.width = max(60, ceil(width) + 16)
+    private func updateTextBorderColor() {
+        var accentColor = CGColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)
+        (window?.effectiveAppearance ?? effectiveAppearance).performAsCurrentDrawingAppearance {
+            accentColor = NSColor(PanelPalette.networkAccent).cgColor
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        textBorderLayer.strokeColor = accentColor
+        CATransaction.commit()
     }
 
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        if selector == #selector(NSResponder.insertNewline(_:)) {
-            endTextEditing(commit: true)
-            return true
-        }
-        if selector == #selector(NSResponder.cancelOperation(_:)) {
-            endTextEditing(commit: false)
-            return true
-        }
-        return false
+    private func updateTextBorderPath(for editor: AnnotationTextView) {
+        let outset = ScreenshotGeometry.textEditorBorderOutset
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        textBorderLayer.isHidden = false
+        textBorderLayer.path = CGPath(rect: editor.frame.insetBy(dx: -outset, dy: -outset), transform: nil)
+        CATransaction.commit()
+    }
+
+    private func updateTextEditorLayout() {
+        guard let editor = textEditor else { return }
+        let lineHeight = TextAnnotation.lineHeight(for: textStyle.fontSize)
+        let measured = TextAnnotation.measureSize(of: editor.string, fontSize: textStyle.fontSize)
+        let margin = Self.textEditorMargin
+        let minWidth = Self.textEditorMinWidth
+        let maxWidth = max(minWidth, bounds.maxX - editor.frame.minX - margin)
+        let maxHeight = max(lineHeight, bounds.maxY - editor.frame.minY - margin)
+        let width = min(max(minWidth, measured.width + Self.textEditorCaretPadding), maxWidth)
+        let height = min(max(lineHeight, measured.height), maxHeight)
+        editor.frame.size = CGSize(width: width, height: height)
+
+        updateTextBorderPath(for: editor)
+        window?.invalidateCursorRects(for: editor)
+        window?.invalidateCursorRects(for: self)
+    }
+
+    func textDidChange(_ notification: Notification) {
+        updateTextEditorLayout()
     }
 }
 
